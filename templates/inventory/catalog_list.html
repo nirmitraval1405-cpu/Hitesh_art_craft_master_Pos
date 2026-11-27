@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ title }} · Artyflakes POS{% endblock %}
+{% block extra_css %}
+<link href="{% static 'css/inventory.css' %}" rel="stylesheet">
+<link href="{% static 'css/inventory-responsive.css' %}?v=1" rel="stylesheet">
+{% endblock %}
+
+{% block content %}
+<div class="inventory-page catalog-page" data-catalog-kind="{{ kind }}">
+  <header class="inventory-page-header">
+    <div>
+      <div class="inventory-eyebrow">Inventory management</div>
+      <h1>{{ title }}</h1>
+      <p>
+        {% if kind == "category" %}Organize products with parent and subcategories.
+        {% elif kind == "brand" %}Manage the brands assigned to your products.
+        {% else %}Manage product units and quantity rules.{% endif %}
+      </p>
+    </div>
+    <div class="inventory-header-count">
+      <strong>{{ items|length }}</strong><span>{{ title|lower }}</span>
+    </div>
+  </header>
+
+  <nav class="inventory-toolbar catalog-toolbar" aria-label="{{ title }} actions">
+    <a class="inventory-action" href="{% url 'inventory:product_list' %}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i><span>Products</span>
+    </a>
+    {% if kind == "category" %}
+      <a class="inventory-action inventory-action-primary" href="{% url 'inventory:category_create' %}">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i><span>Add category</span>
+      </a>
+    {% elif kind == "brand" %}
+      <a class="inventory-action inventory-action-primary" href="{% url 'inventory:brand_create' %}">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i><span>Add brand</span>
+      </a>
+    {% else %}
+      <a class="inventory-action inventory-action-primary" href="{% url 'inventory:unit_create' %}">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i><span>Add unit</span>
+      </a>
+    {% endif %}
+  </nav>
+
+  <section class="grid-panel inventory-panel">
+    <form class="inventory-filter-form catalog-search-form" method="get">
+      <div class="inventory-filter-topline">
+        <label class="inventory-search-field">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <span class="visually-hidden">Search {{ title|lower }}</span>
+          <input type="search" name="q" value="{{ q }}" placeholder="Search {{ title|lower }}" autocomplete="off">
+        </label>
+        <div class="inventory-filter-actions">
+          <button class="btn btn-brand" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
+          {% if q %}
+            <a class="btn btn-outline-secondary" href="{% if kind == 'category' %}{% url 'inventory:category_list' %}{% elif kind == 'brand' %}{% url 'inventory:brand_list' %}{% else %}{% url 'inventory:unit_list' %}{% endif %}">Clear</a>
+          {% endif %}
+        </div>
+      </div>
+    </form>
+
+    <div class="inventory-results-meta">
+      <strong>{{ items|length }} {{ title|lower }}</strong>
+      {% if q %}<span>matching “{{ q }}”</span>{% endif %}
+    </div>
+
+    <div class="grid-wrap inventory-table-scroll">
+      <table class="grid inventory-data-table catalog-table">
+        <thead>
+          <tr>
+            {% if kind == "unit" %}<th>Code</th>{% endif %}
+            <th>Name</th>
+            {% if kind == "category" %}<th>Parent category</th>{% endif %}
+            {% if kind == "unit" %}<th>Quantity type</th>{% endif %}
+            <th>Status</th><th>Products</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="catalog-category-rows">
+          {% for item in items %}
+          <tr class="catalog-row" data-pk="{{ item.pk }}" {% if kind == "category" %}data-parent-id="{{ item.parent_id|default_if_none:'' }}"{% endif %}>
+            {% if kind == "unit" %}<td data-label="Code" class="catalog-code">{{ item.code }}</td>{% endif %}
+            <td data-label="{% if kind == 'category' %}Category{% elif kind == 'brand' %}Brand{% else %}Unit{% endif %}" class="catalog-name">
+              {% if kind == "category" %}
+                <span class="catalog-name-content" style="--category-depth: {{ item.category_depth }};">
+                  {% if item.child_count %}
+                    <button class="catalog-category-toggle" type="button" aria-expanded="true" aria-controls="catalog-category-rows" data-category-toggle="{{ item.pk }}" aria-label="Collapse subcategories of {{ item.name }}">
+                      <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </button>
+                  {% else %}<span class="catalog-category-toggle-spacer"></span>{% endif %}
+                  <span class="catalog-item-title">{{ item.name }}</span>
+                  {% if item.category_depth == 0 %}<span class="catalog-parent-tag">Main</span>{% endif %}
+                </span>
+              {% else %}
+                <strong class="catalog-item-title">{{ item.name }}</strong>
+              {% endif %}
+            </td>
+            {% if kind == "category" %}<td data-label="Parent category">{{ item.parent.name|default:"—" }}</td>{% endif %}
+            {% if kind == "unit" %}<td data-label="Quantity type">{% if item.allow_fraction %}Decimal quantities{% else %}Whole numbers{% endif %}</td>{% endif %}
+            <td data-label="Status"><span class="st st-{% if item.is_active %}ok{% else %}out{% endif %}">{% if item.is_active %}Active{% else %}Inactive{% endif %}</span></td>
+            <td data-label="Products"><span class="catalog-product-count">{{ item.product_count }}</span></td>
+            <td data-label="Actions" class="catalog-actions-cell">
+              <details class="catalog-action-menu" open>
+                <summary aria-label="Actions for {{ item.name }}" title="Actions"><i class="bi bi-three-dots" aria-hidden="true"></i><span>Actions</span></summary>
+                <div class="catalog-action-items">
+                  {% if kind == "category" %}
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'inventory:category_update' item.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i><span>Edit</span></a>
+                    <a class="btn btn-sm btn-outline-primary" href="{% url 'inventory:category_create' %}?parent={{ item.pk }}"><i class="bi bi-diagram-2" aria-hidden="true"></i><span>Add subcategory</span></a>
+                    <form method="post" action="{% url 'inventory:category_toggle' item.pk %}">
+                      {% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-power" aria-hidden="true"></i><span>{% if item.is_active %}Deactivate{% else %}Activate{% endif %}</span></button>
+                    </form>
+                    {% if not item.product_count and not item.child_count %}<a class="btn btn-sm btn-outline-danger" href="{% url 'inventory:category_delete' item.pk %}"><i class="bi bi-trash3" aria-hidden="true"></i><span>Delete</span></a>{% endif %}
+                  {% elif kind == "brand" %}
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'inventory:brand_update' item.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i><span>Edit</span></a>
+                    <form method="post" action="{% url 'inventory:brand_toggle' item.pk %}">
+                      {% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-power" aria-hidden="true"></i><span>{% if item.is_active %}Deactivate{% else %}Activate{% endif %}</span></button>
+                    </form>
+                    {% if not item.product_count %}<a class="btn btn-sm btn-outline-danger" href="{% url 'inventory:brand_delete' item.pk %}"><i class="bi bi-trash3" aria-hidden="true"></i><span>Delete</span></a>{% endif %}
+                  {% else %}
+                    <a class="btn btn-sm btn-outline-secondary" href="{% url 'inventory:unit_update' item.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i><span>Edit</span></a>
+                    <form method="post" action="{% url 'inventory:unit_toggle' item.pk %}">
+                      {% csrf_token %}<button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-power" aria-hidden="true"></i><span>{% if item.is_active %}Deactivate{% else %}Activate{% endif %}</span></button>
+                    </form>
+                    {% if not item.product_count %}<a class="btn btn-sm btn-outline-danger" href="{% url 'inventory:unit_delete' item.pk %}"><i class="bi bi-trash3" aria-hidden="true"></i><span>Delete</span></a>{% endif %}
+                  {% endif %}
+                </div>
+              </details>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="{% if kind == 'unit' %}6{% elif kind == 'category' %}5{% else %}4{% endif %}" class="grid-empty">
+            {% if q %}No {{ title|lower }} match your search.{% else %}No {{ title|lower }} found.{% endif %}
+          </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/inventory-responsive.js' %}?v=1"></script>
+{% if kind == "category" %}
+<script>
+(() => {
+  const rows = Array.from(document.querySelectorAll(".catalog-row"));
+  const rowsById = new Map(rows.map((row) => [row.dataset.pk, row]));
+  const toggles = Array.from(document.querySelectorAll("[data-category-toggle]"));
+  const collapsed = new Set();
+  const updateRows = () => {
+    rows.forEach((row) => {
+      let parentId = row.dataset.parentId;
+      let hidden = false;
+      while (parentId) {
+        if (collapsed.has(parentId)) {
+          hidden = true;
+          break;
+        }
+        const parent = rowsById.get(parentId);
+        parentId = parent ? parent.dataset.parentId : "";
+      }
+      row.hidden = hidden;
+    });
+  };
+  toggles.forEach((toggle) => {
+    toggle.addEventListener("click", () => {
+      const id = toggle.dataset.categoryToggle;
+      const expanded = toggle.getAttribute("aria-expanded") === "true";
+      toggle.setAttribute("aria-expanded", String(!expanded));
+      toggle.setAttribute("aria-label", `${expanded ? "Expand" : "Collapse"} subcategories of ${toggle.closest(".catalog-row").querySelector(".catalog-item-title").textContent}`);
+      if (expanded) collapsed.add(id);
+      else collapsed.delete(id);
+      updateRows();
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Sync log · {{ store_name }}{% endblock %}
+{% block extra_css %}<link href="{% static 'css/inventory.css' %}" rel="stylesheet">{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div><h3>Sync log</h3><p>Every run of the website sync</p></div>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'woosync:home' %}">Back to Website sync</a>
+</div>
+
+<div class="alert {% if circuit_open %}alert-danger{% else %}alert-light border{% endif %} small">
+  Queue: <strong>{{ queue_size }}</strong> &bull; Current batch size: <strong>{{ state.stock_batch_size }}</strong>
+  &bull; Last stock success: <strong>{{ state.stock_last_success_at|date:"d-m-Y H:i:s"|default:"Never" }}</strong>
+  &bull; Requests in last hour: <strong>{{ requests_per_hour }}</strong>
+  &bull; Breaker: <strong>{% if circuit_open %}Open until {{ state.circuit_open_until|date:"H:i" }}{% else %}Closed{% endif %}</strong>
+  {% if state.stock_last_error %}<br>Last stock error: {{ state.stock_last_error }}{% endif %}
+</div>
+
+<section class="grid-panel">
+  <div class="grid-wrap">
+    <table class="grid">
+      <thead><tr><th>Started</th><th>Took</th><th>Type</th><th>How</th><th>Result</th><th class="num">Seen</th><th class="num">Created</th><th class="num">Updated</th><th class="num">Skipped</th><th class="num">Failed</th><th class="num">Stock sent</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for r in page %}
+        <tr>
+          <td>{{ r.started_at|date:"d-m-Y H:i:s" }}</td>
+          <td>{% if r.finished_at %}{{ r.finished_at|timeuntil:r.started_at }}{% endif %}</td>
+          <td>{{ r.sync_type }}</td>
+          <td>{{ r.trigger }}</td>
+          <td>{% if r.ok %}<span class="st st-ok">OK</span>{% else %}<span class="st st-out">Problem</span>{% endif %}</td>
+          <td class="num">{{ r.records_seen }}</td><td class="num">{{ r.records_created }}</td><td class="num">{{ r.records_updated }}</td><td class="num">{{ r.records_skipped }}</td><td class="num">{{ r.records_failed }}</td><td class="num">{{ r.stock_pushed }}</td>
+          <td style="white-space: normal;">{{ r.summary }}</td>
+        </tr>
+        {% empty %}<tr><td colspan="12" class="grid-empty">No runs yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.has_other_pages %}
+  <div class="pager">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">&laquo; Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next &raquo;</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

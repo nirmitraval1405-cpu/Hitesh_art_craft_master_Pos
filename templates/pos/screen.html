@@ -1,0 +1,563 @@
+{% load static %}
+{% url 'pos:cash_move' as cash_url %}
+{% url 'pos:end_of_day' as eod_url %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>POS · Artyflakes</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="{% static 'css/app.css' %}" rel="stylesheet">
+  <link href="{% static 'css/pos.css' %}?v=barcode-1" rel="stylesheet">
+  <link href="{% static 'css/mobile-redesign.css' %}" rel="stylesheet">
+  <link href="{% static 'css/desktop-buttons.css' %}?v=1" rel="stylesheet">
+</head>
+<body class="pos-body">
+<div class="pos-app"
+     data-checkout-url="{% url 'pos:checkout' %}"
+     data-customer-url="{% url 'pos:customer_search' %}"
+     data-promo-url="{% url 'pos:promotion_rules' %}"
+     data-csrf="{{ csrf_token }}"
+     data-max-discount="{{ max_discount }}"
+     data-admin="{% if user.is_admin_role %}1{% else %}0{% endif %}"
+     data-held-url="{% url 'pos:held_list' %}"
+     data-held-save-url="{% url 'pos:held_save' %}"
+     data-held-resume-url="{% url 'pos:held_resume' 0 %}"
+     data-held-delete-url="{% url 'pos:held_delete' 0 %}"
+     data-drawer-url="{% url 'pos:drawer_open' %}"
+     data-find-url="{% url 'pos:find_sale' %}"
+     data-lock-url="{% url 'pos:lock' %}"
+     data-unlock-url="{% url 'pos:unlock' %}"
+     data-print-url="{% url 'pos:print_settings_save' %}"
+     {% if cash_url %}data-cash-url="{{ cash_url }}"{% endif %}>
+
+  <!-- Top bar -->
+  <header class="pos-top">
+    <div class="pos-top-account">
+      <a class="pos-title" href="{% url 'dashboard:home' %}" title="Back to dashboard">POS Billing System</a>
+
+      <div class="pos-user">
+        <i class="bi bi-bell"></i>
+        <div class="pos-user-info">
+          <strong><i class="bi bi-person-circle"></i> {{ user.get_full_name|default:user.username }}</strong>
+          <small><span id="posDate"></span> &nbsp; <span id="posTime"></span></small>
+        </div>
+      </div>
+    </div>
+
+    <div class="pos-top-controls">
+      <div class="pos-search">
+        <i class="bi bi-search"></i>
+        <input id="posSearch" type="text" placeholder="Search product by name, code or barcode..." autocomplete="off" data-url="{% url 'pos:product_search' %}">
+        <button type="button" class="scan-btn" id="scanBtn" aria-label="Scan barcode" title="Open the camera to scan a barcode"><i class="bi bi-upc-scan"></i> <span class="scan-label">Scan Barcode</span></button>
+        <div class="pos-results" id="posResults" hidden></div>
+      </div>
+
+      <a class="pos-pill pill-brand" href="{% url 'woosync:orders' %}" target="_blank" rel="noopener" title="Orders from the website"><i class="bi bi-globe2"></i> Website Orders{% if web_new %} <span class="pill-badge">{{ web_new }}</span>{% endif %}</a>
+    </div>
+  </header>
+
+  <div class="pos-note" id="posNote" hidden></div>
+
+  <!-- Main -->
+  <div class="pos-main">
+
+    <!-- Left: cart -->
+    <section class="pos-cart">
+      <div class="cart-head">
+        <span class="c-name">Product Name</span>
+        <span class="c-qty">Quantity</span>
+        <span class="c-num">MRP</span>
+        <span class="c-num">Price</span>
+        <span class="c-num">Discount</span>
+        <span class="c-num">Amount</span>
+        <span class="c-del"></span>
+      </div>
+
+      <div class="cart-body" id="cartBody">
+        <div class="cart-empty" id="cartEmpty">
+          <strong>No items</strong>
+          <span>Add products to the bill using barcode, code or search <span class="key-hint">(F3)</span></span>
+          <small id="searchNote"></small>
+        </div>
+      </div>
+
+      <div class="cart-meta">
+        <span><i class="bi bi-person"></i> Customer: <strong id="metaCustomer">Walk-in customer</strong></span>
+        <button type="button" id="metaClear" class="meta-clear" hidden title="Use Walk-in customer">&times;</button>
+      </div>
+
+      <div class="cart-totals">
+        <div class="tot"><span>Items</span><strong id="totItems">0</strong></div>
+        <div class="tot"><span>Subtotal</span><strong id="totSub">₹ 0.00</strong></div>
+        <div class="tot"><span>GST (incl.)</span><strong id="totTax">₹ 0.00</strong></div>
+        <div class="tot grand"><span>Total</span><strong id="totGrand">₹ 0.00</strong><small id="totDisc"></small></div>
+      </div>
+
+    </section>
+
+    <!-- Right: buttons -->
+    <aside class="pos-keys">
+      <div class="key-row key-row-primary cols-3">
+        <button class="key k-blue" data-action="search" data-mobile-hide><i class="bi bi-search"></i><span><b class="key-hint">F3</b> Search</span></button>
+        <button class="key k-blue" data-action="quantity" data-mobile-hide><i class="bi bi-123"></i><span><b class="key-hint">F4</b> Quantity</span></button>
+        <button class="key k-blue" data-action="new"><i class="bi bi-file-earmark-plus"></i><span><b class="key-hint">F8</b> New Sale</span></button>
+      </div>
+      <div class="key-row key-row-payment cols-3">
+        <button class="key k-green" data-action="cash" data-mobile-hide><i class="bi bi-cash-stack"></i><span>Cash</span></button>
+        <button class="key k-blue" data-action="card" data-mobile-hide><i class="bi bi-credit-card"></i><span>Card</span></button>
+        <button class="key k-lilac" data-action="cheque" data-mobile-hide><i class="bi bi-card-checklist"></i><span>Cheque</span></button>
+      </div>
+      <div class="key-row key-row-tools cols-4">
+        <button class="key k-gold" data-x="drawer" data-mobile-hide><i class="bi bi-inbox"></i><span>Cash Drawer</span></button>
+        <button class="key k-blue" data-action="discount"><i class="bi bi-percent"></i><span><b class="key-hint">F2</b> Discount</span></button>
+        <button class="key k-blue" data-x="price"><i class="bi bi-tag"></i><span>Price</span></button>
+        <button class="key k-blue" data-action="customer"><i class="bi bi-person"></i><span>Customer</span></button>
+      </div>
+      <div class="key-row cols-4">
+        <button class="key k-lilac" data-x="hold"><i class="bi bi-floppy"></i><span><b class="key-hint">F9</b> Save Sale</span></button>
+        <button class="key k-pink" data-x="refund"><i class="bi bi-arrow-counterclockwise"></i><span>Refund</span></button>
+        <button class="key k-pay span-2" data-action="pay"><i class="bi bi-credit-card-2-front"></i><span><b class="key-hint">F10</b> Payment</span></button>
+      </div>
+      <div class="key-row key-row-management cols-4">
+        <button class="key k-blue" data-x="lock" data-mobile-hide><i class="bi bi-lock"></i><span>Lock</span></button>
+        <button class="key k-blue" data-mobile-hide disabled title="Coming soon"><i class="bi bi-arrow-left-right"></i><span><b class="key-hint">F7</b> Transfer</span></button>
+        <button class="key k-pink" data-action="void" data-mobile-hide><i class="bi bi-x-circle"></i><span>Void Order</span></button>
+        <button class="key k-blue" data-action="menu"><i class="bi bi-three-dots"></i><span>More</span></button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Footer -->
+  <footer class="pos-foot">
+    <span class="ok"><i class="bi bi-wifi"></i> Connected</span>
+    <span>Artyflakes POS &nbsp;|&nbsp; v1.0.0</span>
+    <span><i class="bi bi-heart-fill"></i> Your One Stop Art &amp; Craft Store</span>
+  </footer>
+</div>
+
+<!-- Dialogs -->
+<div class="dlg-backdrop" id="dlgBackdrop" hidden>
+
+  <!-- Payment -->
+  <div class="dlg" id="dlgPay" hidden role="dialog" aria-modal="true" aria-label="Payment">
+    <h5>Payment</h5>
+    <div class="dlg-total"><span>Total to pay</span><strong id="payTotal">₹ 0.00</strong></div>
+
+    <div class="pay-row">
+      <label for="payCash">Cash</label>
+      <input id="payCash" inputmode="decimal" autocomplete="off" placeholder="0.00">
+      <button type="button" class="fill" data-fill="payCash" title="Fill the remaining amount">Fill</button>
+    </div>
+    <div class="pay-row">
+      <label for="payUpi">UPI</label>
+      <input id="payUpi" inputmode="decimal" autocomplete="off" placeholder="0.00">
+      <button type="button" class="fill" data-fill="payUpi" title="Fill the remaining amount">Fill</button>
+      <input id="payUpiRef" class="ref" autocomplete="off" placeholder="UPI reference (optional)" maxlength="60">
+    </div>
+    <div class="pay-row">
+      <label for="payCard">Card</label>
+      <input id="payCard" inputmode="decimal" autocomplete="off" placeholder="0.00">
+      <button type="button" class="fill" data-fill="payCard" title="Fill the remaining amount">Fill</button>
+      <input id="payCardRef" class="ref" autocomplete="off" placeholder="Card reference (optional)" maxlength="60">
+    </div>
+    <div class="pay-row">
+      <label for="payCheque">Cheque</label>
+      <input id="payCheque" inputmode="decimal" autocomplete="off" placeholder="0.00">
+      <button type="button" class="fill" data-fill="payCheque" title="Fill the remaining amount">Fill</button>
+      <input id="payChequeRef" class="ref" autocomplete="off" placeholder="Cheque no. and bank" maxlength="60">
+    </div>
+
+    <div class="dlg-sum">
+      <div><span>Paid</span><strong id="payPaid">₹ 0.00</strong></div>
+      <div><span id="payLeftLabel">Due</span><strong id="payLeft">₹ 0.00</strong></div>
+    </div>
+    <label class="dlg-hint d-flex align-items-start gap-2 mt-3" for="allowCredit">
+      <input id="allowCredit" type="checkbox">
+      <span>Leave the remaining amount as customer credit. Select a named customer first.</span>
+    </label>
+    <div class="dlg-error" id="payError" hidden></div>
+
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel</button>
+      <button type="button" class="btn btn-brand" id="payConfirm" disabled>Complete sale</button>
+    </div>
+  </div>
+
+  <!-- Discount -->
+  <div class="dlg" id="dlgDisc" hidden role="dialog" aria-modal="true" aria-label="Discount">
+    <h5>Discount</h5>
+    <label class="dlg-label" for="discScope">Apply to</label>
+    <select id="discScope" class="form-select"></select>
+    <label class="dlg-label" for="discType">Type</label>
+    <select id="discType" class="form-select">
+      <option value="percent">Percent (%)</option>
+      <option value="amount">Amount (₹)</option>
+    </select>
+    <label class="dlg-label" for="discValue">Value</label>
+    <input id="discValue" class="form-control" inputmode="decimal" autocomplete="off" placeholder="0">
+    <div class="dlg-hint" id="discHint"></div>
+    <div class="dlg-error" id="discError" hidden></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-danger me-auto" id="discRemove">Remove</button>
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel</button>
+      <button type="button" class="btn btn-brand" id="discApply">Apply</button>
+    </div>
+  </div>
+
+  <!-- Customer -->
+  <div class="dlg" id="dlgCust" hidden role="dialog" aria-modal="true" aria-label="Customer">
+    <h5>Customer</h5>
+    <input id="custSearch" class="form-control" autocomplete="off" placeholder="Search by name or phone">
+    <div class="cust-list" id="custList"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-secondary" data-close>Close</button>
+    </div>
+  </div>
+
+  <!-- Price -->
+  <div class="dlg" id="dlgPrice" hidden role="dialog" aria-modal="true" aria-label="Change price">
+    <h5>Change price</h5>
+    <div class="dlg-hint" id="priceItem"></div>
+    <label class="dlg-label" for="priceValue">New price per unit (₹, GST included)</label>
+    <input id="priceValue" class="form-control" inputmode="decimal" autocomplete="off">
+    <div class="dlg-hint" id="priceHint"></div>
+    <div class="dlg-error" id="priceError" hidden></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-danger me-auto" id="priceReset">Reset</button>
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel</button>
+      <button type="button" class="btn btn-brand" id="priceApply">Apply</button>
+    </div>
+  </div>
+
+  <!-- Saved sales -->
+  <div class="dlg" id="dlgHeld" hidden role="dialog" aria-modal="true" aria-label="Saved sales">
+    <h5>Saved sales</h5>
+    <div class="dlg-error" id="heldMsg" hidden></div>
+    <div id="heldList"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-secondary" data-close>Close</button>
+    </div>
+  </div>
+
+  <!-- Cash drawer -->
+  <div class="dlg" id="dlgDrawer" hidden role="dialog" aria-modal="true" aria-label="Cash drawer">
+    <h5>Open cash drawer</h5>
+    <label class="dlg-label" for="drawerReason">Reason</label>
+    <select id="drawerReason" class="form-select">
+      <option>Give change</option>
+      <option>No sale</option>
+      <option>Cash count</option>
+      <option>Other</option>
+    </select>
+    <div class="dlg-error" id="drawerError" hidden></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel</button>
+      <button type="button" class="btn btn-brand" id="drawerGo">Open drawer</button>
+    </div>
+  </div>
+
+  <!-- Refund -->
+  <div class="dlg" id="dlgRefund" hidden role="dialog" aria-modal="true" aria-label="Refund">
+    <h5>Refund</h5>
+    <label class="dlg-label" for="refundNo">Invoice number</label>
+    <input id="refundNo" class="form-control" autocomplete="off" placeholder="AF-2026-0012, or just 12">
+    <div class="dlg-hint">Opens the return page in a new tab, so the bill on this screen stays as it is.</div>
+    <div class="dlg-error" id="refundError" hidden></div>
+    <div class="dlg-actions">
+      <a class="btn btn-link me-auto" href="{% url 'pos:sale_list' %}" target="_blank" rel="noopener">Browse bills</a>
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel</button>
+      <button type="button" class="btn btn-brand" id="refundGo">Find bill</button>
+    </div>
+  </div>
+
+  <!-- Cash in / out -->
+  <div class="dlg" id="dlgCash" hidden role="dialog" aria-modal="true" aria-label="Cash in or out">
+    <h5>Cash In / Out</h5>
+    <div class="btn-group w-100 mb-2" role="group">
+      <button type="button" class="btn btn-outline-success active" id="cashKindIn">Cash in</button>
+      <button type="button" class="btn btn-outline-danger" id="cashKindOut">Cash out</button>
+    </div>
+    <label class="dlg-label" for="cashAmount">Amount (₹)</label>
+    <input id="cashAmount" class="form-control" inputmode="decimal" autocomplete="off" placeholder="0.00">
+    <label class="dlg-label" for="cashReason">Reason</label>
+    <select id="cashReason" class="form-select"></select>
+    <input id="cashNote" class="form-control mt-2" maxlength="60" placeholder="Note (optional)" autocomplete="off">
+    <div class="dlg-error" id="cashError" hidden></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel</button>
+      <button type="button" class="btn btn-brand" id="cashGo">Save</button>
+    </div>
+  </div>
+
+  <!-- Quantity -->
+  <div class="dlg" id="dlgQuantity" hidden role="dialog" aria-modal="true" aria-label="Set quantity">
+    <h5>Set quantity</h5>
+    <label class="dlg-label" for="quantityValue">Quantity</label>
+    <input id="quantityValue" class="form-control" type="number" min="0.001" step="0.001" inputmode="decimal" autocomplete="off">
+    <div class="dlg-error" id="quantityError" hidden></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel</button>
+      <button type="button" class="btn btn-brand" id="quantityApply">Apply</button>
+    </div>
+  </div>
+
+  <!-- Print settings -->
+  <div class="dlg dlg-wide" id="dlgPrint" hidden role="dialog" aria-modal="true" aria-label="Print settings">
+    <h5>Print settings</h5>
+    <div class="ps-tabs">
+      <button type="button" class="ps-tab active" data-tab="psPrinter">Printer</button>
+      <button type="button" class="ps-tab" data-tab="psReceipt">Customize receipt</button>
+      <button type="button" class="ps-tab" data-tab="psTexts">Receipt text</button>
+      <button type="button" class="ps-tab" data-tab="psInvoice">Invoice</button>
+    </div>
+
+    <div class="ps-panel" id="psPrinter">
+      <label class="dlg-label" for="ps_receipt_width_mm">Receipt paper width</label>
+      <select id="ps_receipt_width_mm" class="form-select">
+        <option value="80">80 mm</option>
+        <option value="58">58 mm</option>
+      </select>
+      <label class="dlg-label mt-2" for="ps_font">Font family (receipt and invoice)</label>
+      <select id="ps_font" class="form-select">
+        <option>Arial Black</option>
+        <option value="">Browser default</option>
+        <option>Arial</option><option>Calibri</option><option>Georgia</option><option>Times New Roman</option>
+        <option>Verdana</option><option>Tahoma</option><option>Trebuchet MS</option><option>Segoe UI</option>
+        <option>Courier New</option>
+      </select>
+      <label class="dlg-label mt-2" for="ps_r_font_size">Receipt text size: <span id="psReceiptFontSizeValue">100%</span></label>
+      <input id="ps_r_font_size" type="range" class="form-range" min="80" max="150" step="5">
+      <label class="dlg-label mt-2" for="ps_r_darkness">Receipt text darkness</label>
+      <select id="ps_r_darkness" class="form-select">
+        <option value="normal">Normal</option>
+        <option value="bold">Bold</option>
+        <option value="extra">Extra bold</option>
+      </select>
+      <div class="dlg-hint mt-2">
+        These controls change the printed receipt text. To change the printer's actual ink or heat intensity,
+        use the printer driver's preferences in Windows. In the print window choose your receipt printer,
+        set margins to None, and turn off "Headers and footers".
+      </div>
+    </div>
+
+    <div class="ps-panel" id="psReceipt" hidden>
+      <div class="ps-grid" id="psRecSwitches"></div>
+      <div class="ps-grid mt-2">
+        <div>
+          <label class="dlg-label" for="ps_r_summary">Print line items summary</label>
+          <select id="ps_r_summary" class="form-select">
+            <option value="none">None</option>
+            <option value="count">Items count</option>
+            <option value="qty">Total quantity</option>
+          </select>
+        </div>
+        <div>
+          <label class="dlg-label" for="ps_r_decimals">Decimal places</label>
+          <input id="ps_r_decimals" type="number" min="0" max="3" class="form-control">
+        </div>
+      </div>
+      <div class="ps-sub">Customer details printed on the receipt</div>
+      <div class="ps-grid" id="psRecCust"></div>
+    </div>
+
+    <div class="ps-panel" id="psTexts" hidden>
+      <div class="dlg-hint mb-2">
+        Change any word on the receipt, for example to Gujarati or Hindi. Leave a box empty to keep the original word.
+      </div>
+      <div class="ps-grid" id="psLabels"></div>
+    </div>
+
+    <div class="ps-panel" id="psInvoice" hidden>
+      <div class="ps-grid">
+        <div>
+          <label class="dlg-label" for="ps_i_title">Title</label>
+          <input id="ps_i_title" class="form-control" maxlength="40" placeholder="TAX INVOICE">
+        </div>
+      </div>
+      <div class="ps-grid mt-2" id="psInvCols"></div>
+      <div class="ps-sub">Customer details</div>
+      <div class="ps-grid" id="psInvCust"></div>
+      <div class="ps-sub">Other settings</div>
+      <div class="ps-grid" id="psInvOther"></div>
+      <label class="dlg-label mt-2" for="ps_i_footer">Footer</label>
+      <textarea id="ps_i_footer" class="form-control" rows="3" maxlength="300"
+                placeholder="Leave empty to use the receipt footer from Store Settings"></textarea>
+      <label class="dlg-label" for="ps_i_footer_align">Footer alignment</label>
+      <select id="ps_i_footer_align" class="form-select" style="width: 160px;">
+        <option value="left">Left</option>
+        <option value="center">Center</option>
+      </select>
+    </div>
+
+    <div class="dlg-error" id="psError" hidden></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel</button>
+      <button type="button" class="btn btn-brand" id="psSave">Save</button>
+    </div>
+  </div>
+
+  <!-- Camera barcode scanner -->
+  <div class="dlg dlg-scan" id="dlgScanBarcode" hidden role="dialog" aria-modal="true" aria-labelledby="barcodeScanHeading">
+    <h5 id="barcodeScanHeading">Scan product barcode</h5>
+    <p class="barcode-scan-status" id="barcodeScanStatus" role="status" aria-live="polite">
+      Point the rear camera at a product barcode.
+    </p>
+    <div class="barcode-reader" id="barcodeReader" aria-label="Camera preview"></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-outline-secondary" data-close>Cancel scan</button>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div class="dlg" id="dlgDone" hidden role="dialog" aria-modal="true" aria-label="Sale complete">
+    <div class="done-icon"><i class="bi bi-check-circle-fill"></i></div>
+    <h5 class="text-center">Sale complete</h5>
+    <div class="done-invoice" id="doneInvoice"></div>
+    <div class="dlg-sum">
+      <div><span>Total</span><strong id="doneTotal"></strong></div>
+      <div><span>Change to return</span><strong id="doneChange"></strong></div>
+    </div>
+    <div class="dlg-warn" id="doneWarn" hidden></div>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-brand w-100" id="doneNew">New sale</button>
+    </div>
+  </div>
+</div>
+
+<!-- Side menu (opened by "More") -->
+<div class="side-backdrop" id="sideBackdrop"></div>
+<aside class="side-panel" id="sidePanel" aria-hidden="true">
+  <div class="sp-head">
+    <span>POS - Artyflakes</span>
+    <button type="button" id="sideClose" title="Close"><i class="bi bi-arrow-right"></i></button>
+  </div>
+
+  {% if user.is_admin_role %}
+  <a class="sp-item" href="{% url 'dashboard:home' %}"><i class="bi bi-tools"></i> Management</a>
+  {% endif %}
+  <hr class="sp-line">
+
+  <a class="sp-item" href="{% url 'pos:sale_list' %}" target="_blank" rel="noopener"><i class="bi bi-check2-all"></i> View sales history</a>
+  <button class="sp-item" type="button" data-x="held-list"><i class="bi bi-layers-fill"></i> View open sales</button>
+  {% if cash_url %}
+  <button class="sp-item" type="button" data-x="cash"><i class="bi bi-box-arrow-in-down"></i> Cash In / Out</button>
+  {% else %}
+  <button class="sp-item" disabled title="Coming soon"><i class="bi bi-box-arrow-in-down"></i> Cash In / Out</button>
+  {% endif %}
+  <a class="sp-item" href="{% url 'pos:credit_payments' %}"><i class="bi bi-journal-text"></i> Credit payments</a>
+  {% if eod_url and user.is_admin_role %}
+  <a class="sp-item" href="{{ eod_url }}" target="_blank" rel="noopener"><i class="bi bi-door-open"></i> End of day</a>
+  {% else %}
+  <button class="sp-item" disabled title="{% if eod_url %}Admin only{% else %}Coming soon{% endif %}"><i class="bi bi-door-open"></i> End of day</button>
+  {% endif %}
+
+  <div class="sp-section"><span>User</span></div>
+  <button class="sp-item" type="button" id="userInfoBtn"><i class="bi bi-person"></i> User info</button>
+  <div class="sp-userbox" id="userInfoBox" hidden>
+    <div><small>Name</small>{{ user.get_full_name|default:user.username }}</div>
+    <div><small>Username</small>{{ user.username }}</div>
+    <div><small>Role</small>{{ user.get_role_display }}</div>
+  </div>
+
+  <div class="sp-date">{% now "d-m-Y" %}</div>
+
+  <div class="sp-foot">
+    <button type="button" id="printSettingsBtn" title="Print settings"><i class="bi bi-sliders"></i></button>
+    <button type="button" id="fsBtn" title="Full screen"><i class="bi bi-fullscreen"></i></button>
+    <form method="post" action="{% url 'accounts:logout' %}">
+      {% csrf_token %}
+      <button type="submit" title="Logout"><i class="bi bi-power"></i></button>
+    </form>
+  </div>
+</aside>
+
+<!-- After payment: how would the customer like their bill? -->
+<div class="done-screen" id="doneScreen" hidden
+     data-receipt-url="{% url 'pos:receipt' 0 %}"
+     data-invoice-url="{% url 'pos:invoice' 0 %}"
+     data-note-url="{% url 'pos:sale_note' 0 %}"
+     data-store="{{ store.name }}"
+     data-footer="{{ store.footer }}">
+
+  <div class="ds-left">
+    <div class="ds-title">Items</div>
+    <div class="ds-items" id="dsItems"></div>
+    <div class="ds-totals">
+      <div><span>Subtotal</span><span id="dsSub"></span></div>
+      <div id="dsDiscRow"><span>Discount</span><span id="dsDisc"></span></div>
+      <div id="dsTaxRow"><span>GST (included)</span><span id="dsTax"></span></div>
+      <div class="big"><span>Total</span><strong id="dsTotal"></strong></div>
+      <div><span>Paid</span><span id="dsPaid"></span></div>
+      <div id="dsDueRow" hidden><span>Customer credit due</span><strong id="dsDue"></strong></div>
+    </div>
+  </div>
+
+  <div class="ds-right">
+    <div class="ds-head"><span>Actions</span><strong id="dsInvoice"></strong></div>
+
+    <div class="ds-change"><i class="bi bi-cash-coin"></i> Change: <strong id="dsChange"></strong></div>
+    <div class="dlg-warn" id="dsWarn" hidden></div>
+
+    <h2 class="ds-question">How would the customer like their receipt?</h2>
+
+    <div class="ds-tiles">
+      <button type="button" class="ds-tile" id="dsReceipt" data-do="receipt"><i class="bi bi-receipt"></i><span>Print receipt</span></button>
+      <button type="button" class="ds-tile" data-do="invoice"><i class="bi bi-printer"></i><span>Print invoice</span></button>
+      <button type="button" class="ds-tile" data-do="whatsapp"><i class="bi bi-whatsapp"></i><span>WhatsApp bill</span></button>
+      <button type="button" class="ds-tile" data-do="pdf"><i class="bi bi-file-earmark-pdf"></i><span>Save as PDF</span></button>
+      <button type="button" class="ds-tile" data-do="note"><i class="bi bi-pencil"></i><span>Add notes</span></button>
+      <button type="button" class="ds-tile" disabled title="Coming soon"><i class="bi bi-envelope"></i><span>Send email</span></button>
+    </div>
+
+    <div class="ds-panel" id="dsWa" hidden>
+      <label for="waPhone">Customer's WhatsApp number</label>
+      <div class="ds-inline">
+        <input id="waPhone" class="form-control" inputmode="tel" autocomplete="off" placeholder="10-digit mobile number">
+        <button type="button" class="btn btn-brand" id="waOpen">Open WhatsApp</button>
+      </div>
+      <div class="dlg-error" id="waError" hidden></div>
+      <div class="ds-hint">WhatsApp opens with the bill typed in. Press Send there.</div>
+    </div>
+
+    <div class="ds-panel" id="dsNote" hidden>
+      <label for="noteText">Note on this bill</label>
+      <div class="ds-inline">
+        <input id="noteText" class="form-control" maxlength="255" autocomplete="off" placeholder="e.g. Gift wrap, deliver on Friday">
+        <button type="button" class="btn btn-brand" id="noteSave">Save note</button>
+      </div>
+    </div>
+
+    <div class="ds-msg" id="dsMsg" hidden></div>
+
+    <div class="ds-foot">
+      <button type="button" class="btn btn-brand btn-lg" id="dsDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lock screen -->
+<div class="lock-screen" id="lockScreen" {% if not locked %}hidden{% endif %}>
+  <div class="lock-box">
+    <i class="bi bi-lock-fill"></i>
+    <h5>POS locked</h5>
+    <p class="text-muted">{{ user.get_full_name|default:user.username }}</p>
+    <input id="lockPass" type="password" class="form-control" placeholder="Enter your password" autocomplete="current-password">
+    <div class="dlg-error" id="lockError" hidden></div>
+    <button type="button" class="btn btn-brand w-100" id="lockGo">Unlock</button>
+    <form method="post" action="{% url 'accounts:logout' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-link mt-2">Log out instead</button>
+    </form>
+  </div>
+</div>
+
+{{ print_dialog|json_script:"printDialogData" }}
+
+<script src="{% static 'js/pos.js' %}?v=barcode-1"></script>
+<script src="{% static 'js/pos-done.js' %}"></script>
+<script src="{% static 'js/pos-extras.js' %}"></script>
+</body>
+</html>

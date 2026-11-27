@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if flt == 'low' %}Low stock{% else %}Stock management{% endif %} · Artyflakes POS{% endblock %}
+{% block extra_css %}
+<link href="{% static 'css/inventory.css' %}" rel="stylesheet">
+<link href="{% static 'css/mobile-redesign.css' %}" rel="stylesheet">
+<link href="{% static 'css/inventory-responsive.css' %}?v=2" rel="stylesheet">
+{% endblock %}
+
+{% block content %}
+<div class="inventory-page stock-page">
+  <header class="inventory-page-header">
+    <div>
+      <div class="inventory-eyebrow">Inventory</div>
+      <h1>{% if flt == 'low' or stock_filter == 'low' %}Low stock{% else %}Stock management{% endif %}</h1>
+      <p>{% if flt == 'low' or stock_filter == 'low' %}Products that need replenishment or attention.{% else %}Review current quantities and record stock changes.{% endif %}</p>
+    </div>
+    <div class="inventory-header-count">
+      <strong id="stockTotal">{{ total }}</strong>
+      <span>{% if flt == 'low' or stock_filter == 'low' %}matching items{% else %}stock items{% endif %}</span>
+    </div>
+  </header>
+
+  <nav class="inventory-toolbar stock-toolbar" aria-label="Stock actions">
+    <a class="inventory-action" href="{{ request.get_full_path }}" aria-label="Refresh stock" title="Refresh stock">
+      <i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Refresh</span>
+    </a>
+    {% if can_edit %}
+      <a class="inventory-action inventory-action-primary" id="btnAdd" href="{% url 'inventory:stock_add' %}">
+        <i class="bi bi-box-arrow-in-down" aria-hidden="true"></i><span>Add stock</span>
+      </a>
+    {% endif %}
+    <details class="inventory-action-more">
+      <summary><i class="bi bi-three-dots" aria-hidden="true"></i><span>More actions</span></summary>
+      <div class="inventory-action-menu">
+        {% if can_edit %}
+          <a class="inventory-action" id="btnCount" href="{% url 'inventory:stock_count' %}"><i class="bi bi-clipboard-check" aria-hidden="true"></i><span>Stock count</span></a>
+          <a class="inventory-action" id="btnDamage" href="{% url 'inventory:stock_damage' %}"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>Damage / loss</span></a>
+          <a class="inventory-action" href="{% url 'inventory:stock_export' %}"><i class="bi bi-box-arrow-up" aria-hidden="true"></i><span>Export</span></a>
+        {% endif %}
+        <a class="inventory-action" href="{% url 'inventory:movement_list' %}"><i class="bi bi-clock-history" aria-hidden="true"></i><span>Movements</span></a>
+      </div>
+    </details>
+  </nav>
+
+  <section class="grid-panel inventory-panel">
+    <div id="stockNotice" class="alert" role="status" aria-live="polite" hidden></div>
+    <form class="inventory-filter-form" method="get" id="stockFilters">
+      {% if flt == 'low' %}<input type="hidden" name="filter" value="low">{% endif %}
+      <div class="inventory-filter-topline">
+        <label class="inventory-search-field">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <span class="visually-hidden">Search products</span>
+          <input type="search" name="q" value="{{ q }}" placeholder="Search name, code or barcode" autocomplete="off">
+        </label>
+        <button class="inventory-filter-toggle" type="button" aria-controls="stockFilterFields" aria-expanded="true">
+          <i class="bi bi-funnel" aria-hidden="true"></i><span>Filters</span>
+        </button>
+      </div>
+      <div class="inventory-filter-fields" id="stockFilterFields">
+        <label class="inventory-filter-control">
+          <span>Stock status</span>
+          <select name="status" aria-label="Filter by stock status">
+            <option value="" {% if not stock_filter and flt != "low" %}selected{% endif %}>All stock</option>
+            <option value="in" {% if stock_filter == "in" %}selected{% endif %}>In stock</option>
+            <option value="low" {% if stock_filter == "low" or not stock_filter and flt == "low" %}selected{% endif %}>Low stock</option>
+            <option value="out" {% if stock_filter == "out" %}selected{% endif %}>Out of stock</option>
+            <option value="untracked" {% if stock_filter == "untracked" %}selected{% endif %}>Not tracked</option>
+          </select>
+        </label>
+        <label class="inventory-filter-control">
+          <span>Category</span>
+          <select name="group" aria-label="Filter by category">
+            <option value="">All categories</option>
+            {% for c in categories %}<option value="{{ c.pk }}" {% if group == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="inventory-filter-control">
+          <span>Brand</span>
+          <select name="brand" aria-label="Filter by brand">
+            <option value="">All brands</option>
+            {% for brand in brands %}<option value="{{ brand.pk }}" {% if brand_filter == brand.pk|stringformat:"s" %}selected{% endif %}>{{ brand.name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="inventory-filter-control">
+          <span>Sort by</span>
+          <select name="sort" aria-label="Sort stock products">
+            <option value="name" {% if sort == "name" %}selected{% endif %}>Name, A–Z</option>
+            <option value="-name" {% if sort == "-name" %}selected{% endif %}>Name, Z–A</option>
+            <option value="code" {% if sort == "code" %}selected{% endif %}>Code, A–Z</option>
+            <option value="-code" {% if sort == "-code" %}selected{% endif %}>Code, Z–A</option>
+            <option value="stock" {% if sort == "stock" %}selected{% endif %}>Stock, low to high</option>
+            <option value="-stock" {% if sort == "-stock" %}selected{% endif %}>Stock, high to low</option>
+            <option value="min_stock" {% if sort == "min_stock" %}selected{% endif %}>Threshold, low to high</option>
+            <option value="-min_stock" {% if sort == "-min_stock" %}selected{% endif %}>Threshold, high to low</option>
+          </select>
+        </label>
+        <div class="inventory-filter-actions">
+          <button class="btn btn-brand" type="submit"><i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply filters</button>
+          <a class="btn btn-outline-secondary" href="{% url 'inventory:stock_list' %}{% if flt == 'low' %}?filter=low{% endif %}">Clear filters</a>
+        </div>
+      </div>
+    </form>
+
+    <div class="inventory-results-meta">
+      <strong>{{ total }} matching products</strong>
+      {% if flt == 'low' or stock_filter == 'low' %}
+        <span>{{ stock_summary.out_of_stock }} out of stock</span>
+      {% endif %}
+    </div>
+
+    <div class="grid-wrap inventory-table-scroll">
+      <table class="grid inventory-data-table stock-table" id="stockRows">
+        <thead>
+          <tr>
+            <th>Code</th>
+            {% if can_edit %}<th>Actions</th>{% endif %}
+            <th>Name</th><th>Category</th><th>Brand</th><th>Unit</th>
+            <th class="num">Stock</th><th class="num">Low stock level</th><th>Status</th>
+            {% if can_edit %}<th class="num">Stock value (cost)</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="stock-product-row" data-pk="{{ r.pk }}" data-name="{{ r.name }}" data-code="{{ r.code }}"
+              data-stock="{{ r.stock_raw }}" data-track-stock="{{ r.track_stock|yesno:'true,false' }}"
+              data-min-stock="{{ r.min_stock_raw }}" data-quick-edit-url="{% url 'inventory:quick_stock_edit' r.pk %}">
+            <td data-label="Code" class="stock-code">{{ r.code|default:"—" }}</td>
+            {% if can_edit %}
+              <td data-label="Actions" class="stock-action-cell">
+                <button type="button" class="stock-quick-edit" aria-expanded="false">
+                  <i class="bi bi-pencil" aria-hidden="true"></i><span>Quick Edit</span>
+                </button>
+              </td>
+            {% endif %}
+            <td data-label="Product" class="stock-product-name">{{ r.name }}</td>
+            <td data-label="Category">{{ r.group|default:"—" }}</td>
+            <td data-label="Brand">{{ r.brand|default:"—" }}</td>
+            <td data-label="Unit">{{ r.unit }}</td>
+            <td data-label="Current stock" class="num stock-quantity"><strong>{{ r.stock }}</strong></td>
+            <td data-label="Low stock level" class="num stock-minimum">{{ r.min_stock }}</td>
+            <td data-label="Status" class="stock-status"><span class="st st-{{ r.kind }}">{{ r.label }}</span></td>
+            {% if can_edit %}<td data-label="Stock value (cost)" class="num stock-value">₹{{ r.value }}</td>{% endif %}
+          </tr>
+          {% empty %}
+          <tr><td colspan="{% if can_edit %}10{% else %}8{% endif %}" class="grid-empty">
+            {% if flt == 'low' or stock_filter == 'low' %}Nothing is running low.
+            {% elif q or group or brand_filter or stock_filter %}No products match these filters.
+            {% else %}No products yet. Add products first, then add their stock here.{% endif %}
+          </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page.has_other_pages %}
+    <nav class="inventory-pagination" aria-label="Stock pages">
+      <span>Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ total }} products</span>
+      <div>
+        {% if page.has_previous %}<a class="btn btn-outline-secondary" href="?{{ querystring }}&amp;page={{ page.previous_page_number }}">Previous</a>{% else %}<span class="btn btn-outline-secondary disabled" aria-disabled="true">Previous</span>{% endif %}
+        {% if page.has_next %}<a class="btn btn-outline-secondary" href="?{{ querystring }}&amp;page={{ page.next_page_number }}">Next</a>{% else %}<span class="btn btn-outline-secondary disabled" aria-disabled="true">Next</span>{% endif %}
+      </div>
+    </nav>
+    {% endif %}
+  </section>
+</div>
+
+{% if can_edit %}
+<template id="quickStockEditor">
+  <tr class="quick-edit-row">
+    <td colspan="{% if can_edit %}10{% else %}8{% endif %}">
+      <form class="quick-edit-panel">
+        <div class="quick-edit-heading">Quick stock edit</div>
+        <div class="quick-edit-fields">
+          <div class="quick-edit-readonly"><span>Product</span><strong data-product-name></strong></div>
+          <div class="quick-edit-readonly"><span>SKU / Product code</span><strong data-product-code></strong></div>
+          <label>Current stock quantity
+            <input name="stock" type="number" min="0" step="0.001" inputmode="decimal" required>
+          </label>
+          <div class="quick-edit-threshold">
+            <label>Low stock threshold
+              <input name="min_stock" type="number" min="0" step="1" required>
+            </label>
+            <div class="quick-edit-actions">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-cancel>Cancel</button>
+              <button type="submit" class="btn btn-sm btn-brand" data-save>Save Changes</button>
+            </div>
+          </div>
+          <label class="quick-edit-toggle">
+            <input name="track_stock" type="checkbox">
+            <span>Enable stock management</span>
+          </label>
+          <div class="quick-edit-readonly"><span>Stock status</span><span class="quick-edit-status"></span></div>
+        </div>
+        <div class="quick-edit-error" role="alert" hidden></div>
+      </form>
+    </td>
+  </tr>
+</template>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/inventory-responsive.js' %}?v=2"></script>
+<script>
+  (function () {
+    const body = document.querySelector("#stockRows tbody");
+    const rows = body.querySelectorAll("tr[data-pk]");
+    const links = ["btnAdd", "btnCount", "btnDamage"].map((id) => document.getElementById(id)).filter(Boolean);
+    const bases = links.map((l) => l.getAttribute("href"));
+    const notice = document.getElementById("stockNotice");
+    const editorTemplate = document.getElementById("quickStockEditor");
+    let activeRow = null;
+
+    function selectRow(row) {
+      rows.forEach((r) => r.classList.toggle("selected", r === row));
+      links.forEach((link, index) => {
+        link.href = bases[index] + "?product=" + row.dataset.pk;
+      });
+    }
+
+    function closeEditor() {
+      if (!activeRow) return;
+      activeRow.querySelector(".stock-quick-edit").setAttribute("aria-expanded", "false");
+      if (activeRow.nextElementSibling && activeRow.nextElementSibling.classList.contains("quick-edit-row")) {
+        activeRow.nextElementSibling.remove();
+      }
+      activeRow = null;
+    }
+
+    function setNotice(message, kind) {
+      notice.textContent = message;
+      notice.className = "alert alert-" + kind;
+      notice.hidden = false;
+    }
+
+    function statusFor(tracked, quantity, threshold) {
+      if (!tracked) return ["na", "Not tracked"];
+      if (quantity <= 0) return ["out", "Out of stock"];
+      if (threshold > 0 && quantity <= threshold) return ["low", "Low"];
+      return ["ok", "OK"];
+    }
+
+    function updatePreview(panel) {
+      const tracked = panel.elements.track_stock.checked;
+      const quantity = Number(panel.elements.stock.value);
+      const threshold = Number(panel.elements.min_stock.value);
+      panel.elements.stock.disabled = !tracked;
+      panel.elements.min_stock.disabled = !tracked;
+      const [kind, label] = statusFor(tracked, quantity, threshold);
+      const status = panel.querySelector(".quick-edit-status");
+      status.className = "st st-" + kind + " quick-edit-status";
+      status.textContent = label;
+    }
+
+    function openEditor(row) {
+      if (activeRow === row) {
+        closeEditor();
+        return;
+      }
+      closeEditor();
+      selectRow(row);
+
+      const editorRow = editorTemplate.content.firstElementChild.cloneNode(true);
+      const form = editorRow.querySelector("form");
+      form.dataset.url = row.dataset.quickEditUrl;
+      form.querySelector("[data-product-name]").textContent = row.dataset.name;
+      form.querySelector("[data-product-code]").textContent = row.dataset.code || "—";
+      form.elements.stock.value = row.dataset.stock;
+      form.elements.min_stock.value = row.dataset.minStock;
+      form.elements.track_stock.checked = row.dataset.trackStock === "true";
+      activeRow = row;
+      row.querySelector(".stock-quick-edit").setAttribute("aria-expanded", "true");
+      row.after(editorRow);
+
+      form.elements.track_stock.addEventListener("change", () => updatePreview(form));
+      form.elements.stock.addEventListener("input", () => updatePreview(form));
+      form.elements.min_stock.addEventListener("input", () => updatePreview(form));
+      form.querySelector("[data-cancel]").addEventListener("click", closeEditor);
+      updatePreview(form);
+    }
+
+    function csrfToken() {
+      const match = document.cookie.match(/(?:^|; )csrftoken=([^;]*)/);
+      return match ? decodeURIComponent(match[1]) : "";
+    }
+
+    body.addEventListener("click", (event) => {
+      const quickEdit = event.target.closest(".stock-quick-edit");
+      const row = event.target.closest("tr[data-pk]");
+      if (!row) return;
+      if (quickEdit) {
+        event.stopPropagation();
+        openEditor(row);
+        return;
+      }
+      if (!event.target.closest(".quick-edit-row")) selectRow(row);
+    });
+
+    body.addEventListener("submit", async (event) => {
+      const form = event.target.closest(".quick-edit-panel");
+      if (!form) return;
+      event.preventDefault();
+      if (form.dataset.saving === "true") return;
+
+      const quantity = form.elements.stock.value.trim();
+      const minimum = form.elements.min_stock.value.trim();
+      if (form.elements.track_stock.checked && (!quantity || Number(quantity) < 0 || !Number.isFinite(Number(quantity)))) {
+        form.querySelector(".quick-edit-error").textContent = "Enter a valid stock quantity of zero or more.";
+        form.querySelector(".quick-edit-error").hidden = false;
+        return;
+      }
+      if (!minimum || !Number.isInteger(Number(minimum)) || Number(minimum) < 0) {
+        form.querySelector(".quick-edit-error").textContent = "Enter a valid low stock threshold of zero or more.";
+        form.querySelector(".quick-edit-error").hidden = false;
+        return;
+      }
+
+      const row = activeRow;
+      const save = form.querySelector("[data-save]");
+      const cancel = form.querySelector("[data-cancel]");
+      const error = form.querySelector(".quick-edit-error");
+      form.dataset.saving = "true";
+      save.disabled = true;
+      cancel.disabled = true;
+      save.textContent = "Saving…";
+      error.hidden = true;
+      try {
+        const response = await fetch(form.dataset.url, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken() },
+          body: JSON.stringify({
+            stock: form.elements.track_stock.checked ? quantity : null,
+            min_stock: minimum,
+            track_stock: form.elements.track_stock.checked,
+          }),
+        });
+        let data;
+        try {
+          data = await response.json();
+        } catch (parseError) {
+          throw new Error("The server returned an invalid response.");
+        }
+        if (!response.ok || !data.ok) throw new Error(data.error || "Could not save stock changes.");
+
+        row.dataset.stock = data.stock_raw;
+        row.dataset.trackStock = String(data.track_stock);
+        row.dataset.minStock = data.min_stock_raw;
+        row.querySelector(".stock-quantity strong").textContent = data.stock;
+        row.querySelector(".stock-minimum").textContent = data.min_stock;
+        row.querySelector(".stock-status .st").className = "st st-" + data.kind;
+        row.querySelector(".stock-status .st").textContent = data.label;
+        row.querySelector(".stock-value").textContent = data.value;
+        closeEditor();
+        setNotice("Stock updated successfully.", "success");
+        const searchParams = new URLSearchParams(window.location.search);
+        if (
+          (searchParams.get("filter") === "low" || searchParams.get("status") === "low") &&
+          data.kind !== "low" &&
+          data.kind !== "out"
+        ) {
+          row.remove();
+          const total = document.getElementById("stockTotal");
+          total.textContent = Math.max(0, Number(total.textContent) - 1);
+          if (!body.querySelector("tr[data-pk]")) {
+            const emptyRow = document.createElement("tr");
+            const emptyCell = document.createElement("td");
+            emptyCell.colSpan = body.closest("table").tHead.rows[0].cells.length;
+            emptyCell.className = "grid-empty";
+            emptyCell.textContent = "Nothing is running low.";
+            emptyRow.appendChild(emptyCell);
+            body.appendChild(emptyRow);
+          }
+        }
+      } catch (saveError) {
+        error.textContent = saveError.message || "Could not save stock changes.";
+        error.hidden = false;
+        setNotice(error.textContent, "danger");
+      } finally {
+        if (form.isConnected) {
+          form.dataset.saving = "false";
+          save.disabled = false;
+          cancel.disabled = false;
+          save.textContent = "Save Changes";
+        }
+      }
+    });
+
+    rows.forEach((row) => {
+      row.addEventListener("click", () => selectRow(row));
+    });
+  })();
+</script>
+{% endblock %}

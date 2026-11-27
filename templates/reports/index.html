@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Reports · {{ store_name }}{% endblock %}
+{% block extra_css %}<link href="{% static 'css/reports.css' %}?v=3" rel="stylesheet">{% endblock %}
+
+{% block content %}
+<div class="rp-layout">
+
+  <!-- Report list -->
+  <section class="rp-list">
+    <div class="rp-top">
+      
+      <h4>Select report to view or print</h4>
+      <div class="rp-search">
+        <i class="bi bi-search"></i>
+        <input id="rpSearch" type="text" placeholder="Search reports" autocomplete="off">
+      </div>
+      <a class="btn btn-sm btn-brand" href="{% url 'reports:gstr1' %}"><i class="bi bi-file-earmark-excel"></i> GSTR-1 export</a>
+      <a class="btn btn-sm btn-brand" href="{% url 'reports:gstr3b' %}"><i class="bi bi-file-earmark-excel"></i> GSTR-3B export</a>
+    </div>
+    <p class="rp-note" id="rpNote"></p>
+
+    <div class="rp-scroll">
+      {% for section in sections %}
+      <div class="rp-section">
+        <h5><span>{{ section.title }}</span></h5>
+        {% for r in section.reports %}
+          <button type="button" class="rp-item{% if selected_report == r.slug %} active{% endif %}{% if not r.ready %} soon{% endif %}" data-slug="{{ r.slug }}" data-ready="{% if r.ready %}1{% else %}0{% endif %}">
+            <i class="bi bi-clipboard"></i> {{ r.nav_title }}
+          </button>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- Filter -->
+  <aside class="rp-filter">
+    <h4>Filter</h4>
+    <form id="rpForm" onsubmit="return false">
+      <label>Customers &amp; suppliers</label>
+      <select name="customer_id">
+        <option value="">All</option>
+        <optgroup label="Customers">{% for c in customers %}<option value="{{ c.pk }}"{% if selected_customer == c.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</optgroup>
+        {% if walk_in_customer %}<option value="{{ walk_in_customer.pk }}"{% if selected_customer == walk_in_customer.pk %} selected{% endif %}>Walk-in customer</option>{% endif %}
+        <optgroup label="Suppliers">{% for c in suppliers %}<option value="{{ c.pk }}"{% if selected_customer == c.pk %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</optgroup>
+      </select>
+
+      <label>User</label>
+      <select name="user_id">
+        <option value="">All</option>
+        {% for u in users %}<option value="{{ u.pk }}"{% if selected_user == u.pk %} selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}
+      </select>
+
+      <label for="reportProductSearch">Product</label>
+      <div class="rp-search-picker" data-all-label="All products">
+        <input id="reportProductSearch" class="rp-search-input" type="search"
+               role="combobox" aria-autocomplete="list" aria-expanded="false"
+               aria-controls="reportProductOptions" autocomplete="off"
+               placeholder="Search products..." value="{{ selected_product_name }}">
+        <div class="rp-search-options" id="reportProductOptions" role="listbox" hidden></div>
+        <select class="rp-search-select" id="reportProductSelect" name="product_id" hidden>
+        <option value="">All</option>
+        {% for p in products %}<option value="{{ p.pk }}"{% if selected_product == p.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+        </select>
+      </div>
+
+      <label for="reportGroupSearch">Product group</label>
+      <div class="rp-search-picker" data-all-label="All product groups">
+        <input id="reportGroupSearch" class="rp-search-input" type="search"
+               role="combobox" aria-autocomplete="list" aria-expanded="false"
+               aria-controls="reportGroupOptions" autocomplete="off"
+               placeholder="Search product groups..." value="{{ selected_group_name }}">
+        <div class="rp-search-options" id="reportGroupOptions" role="listbox" hidden></div>
+        <select class="rp-search-select" id="reportGroupSelect" name="group" hidden>
+        <option value="">All</option>
+        {% for c in categories %}<option value="{{ c.pk }}"{% if selected_group == c.pk %} selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+      </div>
+
+      <label>Payment method</label>
+      <select name="payment_method">
+        <option value="">All</option>
+        {% for value, label in payment_methods %}<option value="{{ value }}"{% if selected_payment_method == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+
+      <div class="rp-dates">
+        <i class="bi bi-calendar3"></i>
+        <input type="date" name="start_date" value="{{ date_from|date:'Y-m-d' }}">
+        <span>-</span>
+        <input type="date" name="end_date" value="{{ date_to|date:'Y-m-d' }}">
+      </div>
+      <div class="small text-muted mt-1">Each report uses the filters that apply to it and tells you about the rest.</div>
+    </form>
+
+    <div class="rp-actions">
+      <button type="button" class="rp-btn" id="btnShow" disabled><i class="bi bi-search"></i> Show report</button>
+      <button type="button" class="rp-btn" id="btnPrint" disabled><i class="bi bi-printer"></i> Print</button>
+      <button type="button" class="rp-btn" id="btnExcel" disabled title="Downloads a CSV file that opens in Excel"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+      <button type="button" class="rp-btn" id="btnPdf" disabled title="Choose 'Save as PDF' in the print window"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const viewUrl = "{% url 'reports:view' 'SLUG' %}";
+    const items = document.querySelectorAll(".rp-item");
+    const note = document.getElementById("rpNote");
+    const form = document.getElementById("rpForm");
+    const buttons = ["btnShow", "btnPrint", "btnExcel", "btnPdf"].map((id) => document.getElementById(id));
+    let selected = "{{ selected_report|escapejs }}";
+
+    function setButtons(on) { buttons.forEach((b) => (b.disabled = !on)); }
+    if (selected) {
+      const current = document.querySelector('.rp-item[data-slug="' + selected + '"]');
+      if (current) {
+        current.classList.add("active");
+        setButtons(true);
+      } else {
+        selected = null;
+      }
+    }
+
+    items.forEach((item) => {
+      item.addEventListener("click", () => {
+        items.forEach((i) => i.classList.remove("active"));
+        if (item.dataset.ready !== "1") {
+          selected = null;
+          setButtons(false);
+          note.textContent = "\u201C" + item.textContent.trim() + "\u201D is not available yet.";
+          return;
+        }
+        item.classList.add("active");
+        selected = item.dataset.slug;
+        note.textContent = "";
+        setButtons(true);
+      });
+    });
+
+    function go(extra) {
+      if (!selected) return;
+      const params = new URLSearchParams(new FormData(form));
+      if (extra) extra.split("&").forEach((pair) => { const [k, v] = pair.split("="); params.set(k, v); });
+      window.location.href = viewUrl.replace("SLUG", selected) + "?" + params.toString();
+    }
+
+    document.querySelectorAll(".rp-search-picker").forEach((picker) => {
+      const search = picker.querySelector(".rp-search-input");
+      const select = picker.querySelector(".rp-search-select");
+      const optionsBox = picker.querySelector(".rp-search-options");
+      const maxOptions = 15;
+
+      function closeOptions() {
+        optionsBox.hidden = true;
+        search.setAttribute("aria-expanded", "false");
+      }
+
+      function chooseOption(value, label) {
+        select.value = value;
+        search.value = label;
+        search.focus();
+        closeOptions();
+      }
+
+      function showOptions() {
+        const query = search.value.trim().toLocaleLowerCase();
+        const matches = Array.from(select.options).slice(1).filter((option) =>
+          option.textContent.toLocaleLowerCase().includes(query)
+        );
+        optionsBox.replaceChildren();
+
+        function addOption(value, label, isSelected) {
+          const option = document.createElement("button");
+          option.type = "button";
+          option.className = "rp-search-option";
+          option.setAttribute("role", "option");
+          option.setAttribute("aria-selected", isSelected ? "true" : "false");
+          option.dataset.value = value;
+          option.textContent = label;
+          option.addEventListener("mousedown", (event) => event.preventDefault());
+          option.addEventListener("click", () => chooseOption(value, value ? label : ""));
+          optionsBox.appendChild(option);
+        }
+
+        addOption("", picker.dataset.allLabel, !select.value);
+        matches.slice(0, maxOptions).forEach((option) =>
+          addOption(option.value, option.textContent, option.value === select.value)
+        );
+        if (matches.length > maxOptions) {
+          const more = document.createElement("div");
+          more.className = "rp-search-more";
+          more.textContent = "Keep typing to narrow the results.";
+          optionsBox.appendChild(more);
+        } else if (!matches.length) {
+          const empty = document.createElement("div");
+          empty.className = "rp-search-more";
+          empty.textContent = "No matching results.";
+          optionsBox.appendChild(empty);
+        }
+
+        optionsBox.hidden = false;
+        search.setAttribute("aria-expanded", "true");
+      }
+
+      search.addEventListener("focus", showOptions);
+      search.addEventListener("input", () => {
+        select.value = "";
+        showOptions();
+      });
+      search.addEventListener("blur", () => setTimeout(() => {
+        if (!picker.contains(document.activeElement)) closeOptions();
+      }, 100));
+      search.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          closeOptions();
+        } else if (event.key === "ArrowDown" && !optionsBox.hidden) {
+          event.preventDefault();
+          optionsBox.querySelector("button").focus();
+        } else if (event.key === "Enter" && !optionsBox.hidden) {
+          event.preventDefault();
+          if (!search.value.trim()) {
+            optionsBox.querySelector("[data-value='']").click();
+          } else {
+            const firstMatch = optionsBox.querySelector("[data-value]:not([data-value=''])");
+            if (firstMatch) firstMatch.click();
+          }
+        }
+      });
+      optionsBox.addEventListener("keydown", (event) => {
+        const choices = Array.from(optionsBox.querySelectorAll("button"));
+        const currentIndex = choices.indexOf(document.activeElement);
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const direction = event.key === "ArrowDown" ? 1 : -1;
+          choices[(currentIndex + direction + choices.length) % choices.length].focus();
+        } else if (event.key === "Escape") {
+          search.focus();
+          closeOptions();
+        }
+      });
+    });
+
+    document.getElementById("btnShow").addEventListener("click", () => go(""));
+    document.getElementById("btnPrint").addEventListener("click", () => go("print=1"));
+    document.getElementById("btnPdf").addEventListener("click", () => go("print=1"));
+    document.getElementById("btnExcel").addEventListener("click", () => go("format=csv"));
+
+    document.getElementById("rpSearch").addEventListener("input", (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll(".rp-section").forEach((section) => {
+        let any = false;
+        section.querySelectorAll(".rp-item").forEach((item) => {
+          const show = !q || item.textContent.toLowerCase().includes(q);
+          item.style.display = show ? "" : "none";
+          if (show) any = true;
+        });
+        section.style.display = any ? "" : "none";
+      });
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,127 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if ps.i_title %}{{ ps.i_title }}{% elif store.gstin %}Tax invoice{% else %}Invoice{% endif %} {{ sale.invoice_no }}</title>
+  <link href="{% static 'css/bill.css' %}" rel="stylesheet">
+  <style>
+    @page { size: {% if ps.i_a5 %}A5{% else %}A4{% endif %}; margin: {% if ps.i_a5 %}8mm{% else %}12mm{% endif %}; }
+    .i-sheet { width: {{ ps.i_sheet_mm }}mm; }
+    @media print {
+      .i-sheet { min-height: {% if ps.i_a5 %}194{% else %}273{% endif %}mm; }
+    }
+    {% if ps.font_css %}body.invoice { font-family: {{ ps.font_css|safe }}; }{% endif %}
+  </style>
+</head>
+<body class="invoice">
+<div class="no-print">
+  <button onclick="window.print()">Print</button>
+  <button onclick="window.close()">Close</button>
+</div>
+
+<div class="i-sheet">
+  {% if sale.status == 'voided' %}<div class="void-banner">VOIDED</div>{% endif %}
+
+  <div class="i-head">
+    <div class="i-title">{{ ps.i_title|default:"INVOICE" }}</div>
+    <div class="i-store">
+      <h1>{{ store.name|default:"Artyflakes" }}</h1>
+      {% if store.tagline %}<div>{{ store.tagline }}</div>{% endif %}
+      {% if store.address %}<div>{{ store.address|linebreaksbr }}</div>{% endif %}
+      {% if store.phone %}<div>Phone: {{ store.phone }}</div>{% endif %}
+      {% if store.email %}<div>Email: {{ store.email }}</div>{% endif %}
+      {% if store.gstin %}<div>Tax/GST No.: {{ store.gstin }}</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="i-meta">
+    <div class="i-bill">
+      <b>Bill to</b>
+      {% if walk_in %}
+        Walk-in customer
+      {% else %}
+        <strong>{{ sale.customer.name }}</strong>
+        {% if ps.i_cust_code and sale.customer.code %}<br>Code: {{ sale.customer.code }}{% endif %}
+        {% if ps.i_cust_phone and sale.customer.phone %}<br>Phone: {{ sale.customer.phone }}{% endif %}
+        {% if ps.i_cust_email and sale.customer.email %}<br>Email: {{ sale.customer.email }}{% endif %}
+        {% if sale.customer.address %}<br>{{ sale.customer.address|linebreaksbr }}{% endif %}
+        {% if ps.i_cust_gstin and sale.customer.gstin %}<br>GSTIN: {{ sale.customer.gstin }}{% endif %}
+      {% endif %}
+    </div>
+    <div class="i-doc">
+      <table>
+        <tr><td>Invoice No.:</td><td><strong>{{ sale.invoice_no }}</strong></td></tr>
+        <tr><td>Date:</td><td>{{ sale.created_at|date:"d-m-Y" }}</td></tr>
+        <tr><td>Payment status:</td><td>{{ payment_status }}</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <table class="i-items">
+    <thead>
+      <tr>
+        <th>#</th><th>Item</th><th class="n">Quantity</th><th class="n">MRP</th>
+        <th class="n">Unit price</th><th class="n">Tax</th><th class="n">Discount</th><th class="n">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for it in items %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td class="i-item-name">{{ it.name }}</td>
+        <td class="n">{{ it.qty|floatformat:"-3" }}</td>
+        <td class="n">{% if it.base_rate %}₹{{ it.base_rate|floatformat:"2g" }}{% else %}—{% endif %}</td>
+        <td class="n">₹{{ it.price|floatformat:"2g" }}</td>
+        <td class="n">{% if it.gst_rate > 0 %}{{ it.gst_rate|floatformat:"-2" }}%{% else %}---{% endif %}</td>
+        <td class="n">{{ it.discount_percent_label }}</td>
+        <td class="n">₹{{ it.total|floatformat:"2g" }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="i-empty">No items on this invoice.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="i-lower">
+    {% if sale.note %}<div class="i-note"><b>Note</b><br>{{ sale.note }}</div>{% endif %}
+    <div class="i-summary">
+      <table class="i-sum">
+        <tr><td>Items count</td><td>{{ total_items_count|floatformat:"-3" }}</td></tr>
+        <tr><td>Subtotal</td><td>₹{{ receipt_subtotal|floatformat:"2g" }}</td></tr>
+        {% if sale.bill_discount > 0 %}<tr><td>Cart discount ({{ cart_discount_label }})</td><td>-₹{{ sale.bill_discount|floatformat:"2g" }}</td></tr>{% endif %}
+        {% if sale.tax_total > 0 %}
+        <tr><td>{{ tax_label }}</td><td>₹{{ sale.tax_total|floatformat:"2g" }}</td></tr>
+        {% endif %}
+        <tr class="grand"><td>TOTAL:</td><td>₹{{ sale.total|floatformat:"2g" }}</td></tr>
+        <tr class="payment-heading"><td colspan="2">Payment method:</td></tr>
+        {% for p in pay_lines %}
+        <tr><td>{{ p.label }}{% if p.reference %} ({{ p.reference }}){% endif %}</td><td>₹{{ p.amount|floatformat:"2g" }}</td></tr>
+        {% endfor %}
+        <tr><td>Paid amount</td><td>₹{{ paid_total|floatformat:"2g" }}</td></tr>
+        <tr><td>Change</td><td>₹{{ sale.change_due|floatformat:"2g" }}</td></tr>
+        <tr><td>Amount due</td><td>₹{{ balance_due|floatformat:"2g" }}</td></tr>
+      </table>
+    </div>
+  </div>
+
+  {% with foot=ps.i_footer|default:store.footer %}
+  <div class="i-foot" style="text-align: {{ ps.i_footer_align }};">
+    {% if foot %}{{ foot|linebreaksbr }}<br>{% endif %}
+    Our Website &bull; www.Artyflakes.com<br>
+    Artyflakes Brand &bull; Manage By Hitesh Sales
+  </div>
+  {% endwith %}
+</div>
+
+<script>
+(function () {
+  var auto = {{ autoprint|yesno:"true,false" }};
+  if (!auto) return;
+  window.addEventListener("load", function () { window.print(); });
+  window.addEventListener("afterprint", function () { if (window.opener) window.close(); });
+})();
+</script>
+</body>
+</html>

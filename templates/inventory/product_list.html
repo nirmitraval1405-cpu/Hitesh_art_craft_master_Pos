@@ -1,0 +1,687 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Products · Artyflakes POS{% endblock %}
+{% block extra_css %}<link href="{% static 'css/inventory.css' %}?v=products-toolbar-1" rel="stylesheet"><link href="{% static 'css/products.css' %}?v=8" rel="stylesheet"><link href="{% static 'css/inventory-responsive.css' %}?v=2" rel="stylesheet">{% endblock %}
+
+{% block content %}
+<div class="products-page">
+  <header class="products-page-head">
+    <div>
+      <div class="products-eyebrow">Inventory</div>
+      <h1>Products</h1>
+      <p>Manage your product inventory.</p>
+    </div>
+    <div class="products-header-actions">
+      <span class="products-total-badge"><i class="bi bi-box-seam" aria-hidden="true"></i>{{ all_count }} total products</span>
+      {% if can_edit %}
+        <a class="btn btn-brand products-add-button" href="{% url 'inventory:product_create' %}">
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add New Product
+        </a>
+      {% else %}
+        <button class="btn btn-brand products-add-button" type="button" disabled title="Admin access is required">
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add New Product
+        </button>
+      {% endif %}
+    </div>
+  </header>
+
+  <nav class="products-toolbar" aria-label="Product actions">
+    <div class="products-toolbar-group products-toolbar-primary">
+      <span class="products-toolbar-label">General</span>
+      <div class="products-toolbar-items">
+        <a class="products-action products-action--icon" href="{{ request.get_full_path }}" aria-label="Refresh products" title="Refresh products">
+          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Refresh</span>
+        </a>
+        {% if can_edit %}
+          <a class="products-action products-action--primary" href="{% url 'inventory:product_create' %}">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i><span>New product</span>
+          </a>
+        {% endif %}
+      </div>
+    </div>
+
+    <details class="products-toolbar-overflow">
+      <summary><i class="bi bi-three-dots" aria-hidden="true"></i><span>More Actions</span></summary>
+      <div class="products-toolbar-overflow-groups">
+    <div class="products-toolbar-group">
+      <span class="products-toolbar-label">Categories</span>
+      <div class="products-toolbar-items">
+        {% if can_edit %}
+          <a class="products-action" href="{% url 'inventory:group_create' %}"><i class="bi bi-folder-plus" aria-hidden="true"></i><span>New group</span></a>
+          {% if selected_category %}
+            <a class="products-action" href="{% url 'inventory:group_update' selected_category.pk %}"><i class="bi bi-pencil-square" aria-hidden="true"></i><span>Edit group</span></a>
+            <a class="products-action products-action--danger" href="{% url 'inventory:group_delete' selected_category.pk %}"><i class="bi bi-folder-minus" aria-hidden="true"></i><span>Delete group</span></a>
+          {% else %}
+            <button class="products-action" type="button" disabled title="Select a category first"><i class="bi bi-pencil-square" aria-hidden="true"></i><span>Edit group</span></button>
+            <button class="products-action products-action--danger" type="button" disabled title="Select a category first"><i class="bi bi-folder-minus" aria-hidden="true"></i><span>Delete group</span></button>
+          {% endif %}
+        {% else %}
+          <button class="products-action" type="button" disabled title="Admin access is required"><i class="bi bi-folder-plus" aria-hidden="true"></i><span>New group</span></button>
+          <button class="products-action" type="button" disabled title="Admin access is required"><i class="bi bi-pencil-square" aria-hidden="true"></i><span>Edit group</span></button>
+          <button class="products-action products-action--danger" type="button" disabled title="Admin access is required"><i class="bi bi-folder-minus" aria-hidden="true"></i><span>Delete group</span></button>
+        {% endif %}
+        <button class="products-action category-panel-toggle" type="button" id="toggleCategories" aria-controls="categoryPanel" aria-expanded="true">
+          <i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i><span>Categories panel</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="products-toolbar-group">
+      <span class="products-toolbar-label">Products</span>
+      <div class="products-toolbar-items">
+        {% if can_edit %}
+          <button class="products-action" type="button" id="btnEdit" disabled><i class="bi bi-pencil" aria-hidden="true"></i><span>Edit product</span></button>
+          <button class="products-action products-action--danger" type="button" id="btnDelete" disabled><i class="bi bi-trash3" aria-hidden="true"></i><span>Delete product</span></button>
+          <button class="products-action products-action--danger" type="button" id="btnBulkDelete" disabled><i class="bi bi-trash3-fill" aria-hidden="true"></i><span>Bulk delete</span></button>
+          <button class="products-action products-action--danger" type="button" id="btnBulkPurge" disabled title="Permanently remove selected products and their linked history"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>Permanently purge</span></button>
+        {% else %}
+          <button class="products-action" type="button" disabled title="Admin access is required"><i class="bi bi-pencil" aria-hidden="true"></i><span>Edit product</span></button>
+          <button class="products-action products-action--danger" type="button" disabled title="Admin access is required"><i class="bi bi-trash3" aria-hidden="true"></i><span>Delete product</span></button>
+          <button class="products-action products-action--danger" type="button" disabled title="Admin access is required"><i class="bi bi-trash3-fill" aria-hidden="true"></i><span>Bulk delete</span></button>
+          <button class="products-action products-action--danger" type="button" disabled title="Admin access is required"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>Permanently purge</span></button>
+        {% endif %}
+        <button class="products-action" type="button" disabled title="Select one or more products to merge; merging is not currently available"><i class="bi bi-intersect" aria-hidden="true"></i><span>Merge</span></button>
+      </div>
+    </div>
+
+    <div class="products-toolbar-group">
+      <span class="products-toolbar-label">Printing</span>
+      <div class="products-toolbar-items">
+        <button class="products-action" type="button" id="printProducts"><i class="bi bi-printer" aria-hidden="true"></i><span>Print</span></button>
+        <button class="products-action" type="button" id="saveProductsPdf" title="Choose Save as PDF in the print dialog"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><span>Save as PDF</span></button>
+        <a class="products-action" href="{% url 'inventory:price_tags' %}{% if group %}?group={{ group }}{% endif %}"><i class="bi bi-tags" aria-hidden="true"></i><span>Price tags</span></a>
+      </div>
+    </div>
+
+    <div class="products-toolbar-group">
+      <span class="products-toolbar-label">Data</span>
+      <div class="products-toolbar-items">
+        {% if can_edit %}
+          <a class="products-action" href="{% url 'inventory:product_import' %}"><i class="bi bi-box-arrow-in-down" aria-hidden="true"></i><span>Import</span></a>
+        {% else %}
+          <button class="products-action" type="button" disabled title="Admin access is required"><i class="bi bi-box-arrow-in-down" aria-hidden="true"></i><span>Import</span></button>
+        {% endif %}
+        <a class="products-action" href="{% url 'inventory:product_export' %}"><i class="bi bi-box-arrow-up" aria-hidden="true"></i><span>Export</span></a>
+      </div>
+    </div>
+
+    <details class="products-toolbar-group products-toolbar-more">
+      <summary class="products-toolbar-label"><i class="bi bi-three-dots" aria-hidden="true"></i>Advanced</summary>
+      <div class="products-toolbar-menu">
+        <button class="products-action" type="button" id="sortProducts"><i class="bi bi-sort-down" aria-hidden="true"></i><span>Sorting</span></button>
+        <button class="products-action" type="button" disabled title="Moving average price is not currently available"><i class="bi bi-graph-up" aria-hidden="true"></i><span>Moving average price</span></button>
+        <button class="products-action" type="button" disabled title="Product help is not configured"><i class="bi bi-question-circle" aria-hidden="true"></i><span>Help</span></button>
+      </div>
+    </details>
+      </div>
+    </details>
+  </nav>
+
+  <div class="category-drawer-backdrop" id="categoryBackdrop" hidden></div>
+  <div class="product-split" id="productSplit">
+    <aside class="tree category-sidebar" id="categoryPanel" aria-labelledby="categoryPanelTitle">
+      <div class="category-panel-heading">
+        <h2 id="categoryPanelTitle"><i class="bi bi-folder2-open me-2" aria-hidden="true"></i>Categories</h2>
+        <span class="category-panel-count">{{ categories|length }}</span>
+        <button type="button" class="category-drawer-close" id="closeCategoryPanel" aria-label="Close categories"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      </div>
+      <div class="category-search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input id="categorySearch" type="search" placeholder="Find a category" autocomplete="off" aria-label="Search categories">
+        <button type="button" id="clearCategorySearch" aria-label="Clear category search" hidden><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+      </div>
+      <div class="category-tree-scroll" id="categoryTree">
+        <a class="tree-item category-link category-root {% if not group %}active{% endif %}"
+           href="{% url 'inventory:product_list' %}{% if category_query %}?{{ category_query }}{% endif %}"
+           {% if not group %}aria-current="page"{% endif %}>
+          <span>All products</span><span class="cnt">{{ all_count }}</span>
+        </a>
+        {% include "inventory/_category_tree.html" with category_nodes=category_tree %}
+        {% if ungrouped_count %}
+          <a class="tree-item category-link category-root {% if group == 'none' %}active{% endif %}"
+             href="?{% if category_query %}{{ category_query }}&amp;{% endif %}group=none"
+             title="Products without a category" {% if group == 'none' %}aria-current="page"{% endif %}>
+            <span>Uncategorized</span><span class="cnt">{{ ungrouped_count }}</span>
+          </a>
+        {% endif %}
+      </div>
+    </aside>
+
+    <section class="grid-panel product-grid-panel" aria-label="Product listing">
+      <form class="product-filters" method="get" id="productFilters">
+        <div class="product-filter-topline">
+        <div class="product-search-field">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <label class="visually-hidden" for="productSearch">Search by product name, code or barcode</label>
+          <input id="productSearch" type="search" name="q" value="{{ q }}" placeholder="Search name, product code or barcode" autocomplete="off">
+        </div>
+        <button class="product-mobile-category category-panel-toggle" type="button" id="mobileCategoryTrigger" aria-controls="categoryPanel" aria-expanded="false">
+          <i class="bi bi-folder2-open" aria-hidden="true"></i>
+          <span>{% if selected_category %}{{ selected_category.name }}{% elif group == "none" %}Uncategorized{% else %}Category{% endif %}</span>
+          <i class="bi bi-chevron-down" aria-hidden="true"></i>
+        </button>
+        <button class="product-filter-toggle inventory-filter-toggle" type="button" aria-controls="productFilterFields" aria-expanded="true">
+          <i class="bi bi-funnel" aria-hidden="true"></i><span>Filters</span>
+        </button>
+        </div>
+        <div class="product-filter-fields" id="productFilterFields">
+        <label class="product-filter-field">
+          <span>Category</span>
+          <select name="group" aria-label="Filter by category">
+            <option value="" {% if not group %}selected{% endif %}>All categories</option>
+            {% for category in categories %}
+              <option value="{{ category.pk }}" {% if selected_category.pk == category.pk %}selected{% endif %}>{{ category }}</option>
+            {% endfor %}
+            <option value="none" {% if group == 'none' %}selected{% endif %}>Uncategorized</option>
+          </select>
+        </label>
+        <label class="product-filter-field">
+          <span>Brand</span>
+          <select name="brand" aria-label="Filter by brand">
+            <option value="">All brands</option>
+            {% for brand in brands %}
+              <option value="{{ brand.pk }}" {% if brand_filter == brand.pk|stringformat:"s" %}selected{% endif %}>{{ brand.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="product-filter-field">
+          <span>Stock</span>
+          <select name="stock" aria-label="Filter by stock status">
+            <option value="">Any stock status</option>
+            <option value="in" {% if stock_filter == "in" %}selected{% endif %}>In stock</option>
+            <option value="low" {% if stock_filter == "low" %}selected{% endif %}>Low or out of stock</option>
+            <option value="out" {% if stock_filter == "out" %}selected{% endif %}>Out of stock</option>
+            <option value="untracked" {% if stock_filter == "untracked" %}selected{% endif %}>Not tracked</option>
+          </select>
+        </label>
+        <label class="product-filter-field">
+          <span>Status</span>
+          <select name="active" aria-label="Filter by product status">
+            <option value="">All statuses</option>
+            <option value="active" {% if active_filter == "active" %}selected{% endif %}>Active</option>
+            <option value="inactive" {% if active_filter == "inactive" %}selected{% endif %}>Inactive</option>
+          </select>
+        </label>
+        <label class="product-filter-field">
+          <span>Sort by</span>
+          <select name="sort" id="productSort" aria-label="Sort products">
+            <option value="name" {% if sort == "name" %}selected{% endif %}>Name, A–Z</option>
+            <option value="-name" {% if sort == "-name" %}selected{% endif %}>Name, Z–A</option>
+            <option value="code" {% if sort == "code" %}selected{% endif %}>Code, A–Z</option>
+            <option value="-code" {% if sort == "-code" %}selected{% endif %}>Code, Z–A</option>
+            <option value="mrp" {% if sort == "mrp" %}selected{% endif %}>MRP, low to high</option>
+            <option value="-mrp" {% if sort == "-mrp" %}selected{% endif %}>MRP, high to low</option>
+            <option value="sale" {% if sort == "sale" %}selected{% endif %}>Sale price, low to high</option>
+            <option value="-sale" {% if sort == "-sale" %}selected{% endif %}>Sale price, high to low</option>
+            <option value="cost" {% if sort == "cost" %}selected{% endif %}>Cost, low to high</option>
+            <option value="-cost" {% if sort == "-cost" %}selected{% endif %}>Cost, high to low</option>
+            <option value="stock" {% if sort == "stock" %}selected{% endif %}>Stock, low to high</option>
+            <option value="-stock" {% if sort == "-stock" %}selected{% endif %}>Stock, high to low</option>
+          </select>
+        </label>
+        <label class="product-filter-field product-page-size">
+          <span>Rows</span>
+          <select name="per_page" aria-label="Products per page">
+            <option value="25" {% if per_page == 25 %}selected{% endif %}>25</option>
+            <option value="50" {% if per_page == 50 %}selected{% endif %}>50</option>
+            <option value="100" {% if per_page == 100 %}selected{% endif %}>100</option>
+          </select>
+        </label>
+        <div class="product-filter-actions">
+          <button class="btn btn-brand" type="submit"><i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply</button>
+          <a class="btn btn-outline-secondary" href="{% url 'inventory:product_list' %}">Clear filters</a>
+        </div>
+        </div>
+        <div class="product-filter-chips" aria-label="Active filters">
+          {% if selected_category %}<span class="product-filter-chip">Category: {{ selected_category.name }}</span>{% elif group == "none" %}<span class="product-filter-chip">Category: Uncategorized</span>{% endif %}
+          {% for brand in brands %}{% if brand_filter == brand.pk|stringformat:"s" %}<span class="product-filter-chip">Brand: {{ brand.name }}</span>{% endif %}{% endfor %}
+          {% if stock_filter %}<span class="product-filter-chip">Stock: {{ stock_filter|capfirst }}</span>{% endif %}
+          {% if active_filter %}<span class="product-filter-chip">Status: {{ active_filter|capfirst }}</span>{% endif %}
+          {% if q %}<span class="product-filter-chip">Search: {{ q }}</span>{% endif %}
+          {% if q or group or brand_filter or stock_filter or active_filter %}<a class="product-filter-clear" href="{% url 'inventory:product_list' %}">Clear</a>{% endif %}
+        </div>
+      </form>
+
+      <div class="product-list-toolbar">
+        <div>
+          <strong><span id="matchingProductCount">{{ total }}</span> matching products</strong>
+          <span class="text-muted">of {{ all_count }} total</span>
+        </div>
+        <label class="product-select-all-mobile">
+          <input type="checkbox" id="selectAllProductsMobile">
+          <span>Select this page</span>
+        </label>
+        <div class="product-selection-status" aria-live="polite">
+          <span id="selectedProductCount">0 selected</span>
+          <button type="button" id="clearProductSelection" class="product-clear-selection" hidden>Clear selection</button>
+          <span id="selectionActionHint">Select products to delete or permanently purge them.</span>
+        </div>
+        {% if can_edit %}
+          <form id="bulkDeleteForm" method="post" action="{% url 'inventory:product_bulk_delete' %}" hidden>
+            {% csrf_token %}
+            <div id="bulkDeleteInputs"></div>
+          </form>
+          <form id="bulkPurgeForm" method="post" action="{% url 'inventory:product_bulk_purge' %}" hidden>
+            {% csrf_token %}
+            <input type="hidden" name="confirm_purge" value="">
+            <div id="bulkPurgeInputs"></div>
+          </form>
+        {% endif %}
+      </div>
+
+      <div class="grid-wrap product-table-scroll" role="region" aria-label="Products table" tabindex="0">
+        <table class="grid product-table" id="productRows">
+          <thead>
+            <tr>
+              <th class="product-select-heading"><input type="checkbox" id="selectAllProducts" aria-label="Select all products on this page"></th>
+              <th aria-sort="{% if sort == 'code' %}ascending{% elif sort == '-code' %}descending{% else %}none{% endif %}">
+                <a class="product-sort-link {% if sort == 'code' or sort == '-code' %}is-sorted{% endif %}" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort={% if sort == 'code' %}-code{% else %}code{% endif %}">Code {% if sort == "code" %}<i class="bi bi-arrow-up-short" aria-hidden="true"></i>{% elif sort == "-code" %}<i class="bi bi-arrow-down-short" aria-hidden="true"></i>{% else %}<i class="bi bi-arrow-down-up" aria-hidden="true"></i>{% endif %}</a>
+              </th>
+              <th aria-sort="{% if sort == 'name' %}ascending{% elif sort == '-name' %}descending{% else %}none{% endif %}">
+                <a class="product-sort-link {% if sort == 'name' or sort == '-name' %}is-sorted{% endif %}" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort={% if sort == 'name' %}-name{% else %}name{% endif %}">Product {% if sort == "name" %}<i class="bi bi-arrow-up-short" aria-hidden="true"></i>{% elif sort == "-name" %}<i class="bi bi-arrow-down-short" aria-hidden="true"></i>{% else %}<i class="bi bi-arrow-down-up" aria-hidden="true"></i>{% endif %}</a>
+              </th>
+              <th>Category</th><th>Brand</th><th>Barcode</th>
+              <th class="num" aria-sort="{% if sort == 'mrp' %}ascending{% elif sort == '-mrp' %}descending{% else %}none{% endif %}">
+                <a class="product-sort-link {% if sort == 'mrp' or sort == '-mrp' %}is-sorted{% endif %}" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort={% if sort == 'mrp' %}-mrp{% else %}mrp{% endif %}">MRP {% if sort == "mrp" %}<i class="bi bi-arrow-up-short" aria-hidden="true"></i>{% elif sort == "-mrp" %}<i class="bi bi-arrow-down-short" aria-hidden="true"></i>{% else %}<i class="bi bi-arrow-down-up" aria-hidden="true"></i>{% endif %}</a>
+              </th>
+              <th class="num" aria-sort="{% if sort == 'sale' %}ascending{% elif sort == '-sale' %}descending{% else %}none{% endif %}">
+                <a class="product-sort-link {% if sort == 'sale' or sort == '-sale' %}is-sorted{% endif %}" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort={% if sort == 'sale' %}-sale{% else %}sale{% endif %}">Sale price {% if sort == "sale" %}<i class="bi bi-arrow-up-short" aria-hidden="true"></i>{% elif sort == "-sale" %}<i class="bi bi-arrow-down-short" aria-hidden="true"></i>{% else %}<i class="bi bi-arrow-down-up" aria-hidden="true"></i>{% endif %}</a>
+              </th>
+              <th class="num" aria-sort="{% if sort == 'cost' %}ascending{% elif sort == '-cost' %}descending{% else %}none{% endif %}">
+                <a class="product-sort-link {% if sort == 'cost' or sort == '-cost' %}is-sorted{% endif %}" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort={% if sort == 'cost' %}-cost{% else %}cost{% endif %}">Cost price {% if sort == "cost" %}<i class="bi bi-arrow-up-short" aria-hidden="true"></i>{% elif sort == "-cost" %}<i class="bi bi-arrow-down-short" aria-hidden="true"></i>{% else %}<i class="bi bi-arrow-down-up" aria-hidden="true"></i>{% endif %}</a>
+              </th>
+              <th class="num" aria-sort="{% if sort == 'stock' %}ascending{% elif sort == '-stock' %}descending{% else %}none{% endif %}">
+                <a class="product-sort-link {% if sort == 'stock' or sort == '-stock' %}is-sorted{% endif %}" href="?{% if sort_query %}{{ sort_query }}&amp;{% endif %}sort={% if sort == 'stock' %}-stock{% else %}stock{% endif %}">Stock {% if sort == "stock" %}<i class="bi bi-arrow-up-short" aria-hidden="true"></i>{% elif sort == "-stock" %}<i class="bi bi-arrow-down-short" aria-hidden="true"></i>{% else %}<i class="bi bi-arrow-down-up" aria-hidden="true"></i>{% endif %}</a>
+              </th>
+              <th class="num">GST %</th><th>Status</th><th class="product-row-actions-heading">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in page %}
+              <tr class="product-row{% if not p.is_active %} inactive{% endif %}" data-pk="{{ p.pk }}"
+                  {% if can_edit %}data-edit="{% url 'inventory:product_update' p.pk %}" data-delete="{% url 'inventory:product_delete' p.pk %}"{% endif %}>
+                <td class="product-select-cell"><input class="product-selection-checkbox product-row-checkbox" type="checkbox" value="{{ p.pk }}" aria-label="Select {{ p.name }}"></td>
+                <td class="product-code">{{ p.code|default:"—" }}</td>
+                <td class="product-name"><span class="product-name-text">{{ p.name }}</span></td>
+                <td>{{ p.category.name|default:"—" }}</td>
+                <td>{{ p.brand.name|default:"—" }}</td>
+                <td>{{ p.barcode|default:"—" }}</td>
+                <td class="num">₹{{ p.mrp|floatformat:"2g" }}</td>
+                <td class="num product-sale-price">₹{{ p.sale_price|floatformat:"2g" }}</td>
+                <td class="num">₹{{ p.cost_price|floatformat:"2g" }}</td>
+                <td class="num product-stock-value">
+                  {% if p.track_stock %}
+                    {% if p.stock <= 0 %}<i class="bi bi-exclamation-circle-fill stock-warning" title="Out of stock" aria-label="Out of stock"></i>
+                    {% elif p.min_stock and p.stock <= p.min_stock %}<i class="bi bi-exclamation-triangle-fill stock-warning" title="Low stock" aria-label="Low stock"></i>{% endif %}
+                    {{ p.stock|floatformat:"-3" }}
+                  {% else %}<span class="text-muted">—</span>{% endif %}
+                </td>
+                <td class="num">{{ p.gst_rate|floatformat:"-2" }}%</td>
+                <td class="product-status">
+                  {% if p.is_active %}<span class="product-status-badge is-active">Active</span>
+                  {% else %}<span class="product-status-badge is-inactive">Inactive</span>{% endif %}
+                  {% if p.track_stock %}
+                    {% if p.stock <= 0 %}<span class="product-status-badge is-out">Out of stock</span>
+                    {% elif p.min_stock and p.stock <= p.min_stock %}<span class="product-status-badge is-low">Low stock</span>{% endif %}
+                  {% endif %}
+                </td>
+                <td class="product-row-actions">
+                  {% if can_edit %}
+                    <a class="product-row-action" href="{% url 'inventory:product_update' p.pk %}" aria-label="Edit {{ p.name }}" title="Edit product"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                    <a class="product-row-action is-danger" href="{% url 'inventory:product_delete' p.pk %}" aria-label="Delete {{ p.name }}" title="Delete product"><i class="bi bi-trash3" aria-hidden="true"></i></a>
+                  {% else %}<span class="text-muted">—</span>{% endif %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="13" class="grid-empty">
+                {% if q or group or brand_filter or stock_filter or active_filter %}
+                  No products match these filters. <a href="{% url 'inventory:product_list' %}">Clear filters</a>
+                {% else %}
+                  No products yet. Click <strong>Add New Product</strong> to add the first one.
+                {% endif %}
+              </td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="product-cards" id="productCards" aria-label="Products">
+        {% for p in page %}
+          <article class="product-card{% if not p.is_active %} inactive{% endif %}" data-pk="{{ p.pk }}"
+                   {% if can_edit %}data-edit="{% url 'inventory:product_update' p.pk %}" data-delete="{% url 'inventory:product_delete' p.pk %}"{% endif %}>
+            <header class="product-card-header">
+              <input class="product-selection-checkbox product-card-checkbox" type="checkbox" value="{{ p.pk }}" aria-label="Select {{ p.name }}">
+              <div class="product-card-heading">
+                <h2>{{ p.name }}</h2>
+                <span>Code: {{ p.code|default:"—" }}</span>
+              </div>
+              <details class="product-card-menu">
+                <summary aria-label="More actions for {{ p.name }}" title="More actions"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></summary>
+                <div class="product-card-menu-items">
+                  {% if can_edit %}
+                    <a href="{% url 'inventory:product_update' p.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i>Edit product</a>
+                    <a class="is-danger" href="{% url 'inventory:product_delete' p.pk %}"><i class="bi bi-trash3" aria-hidden="true"></i>Delete product</a>
+                  {% endif %}
+                  <button type="button" class="product-card-view-details"><i class="bi bi-card-text" aria-hidden="true"></i>View details</button>
+                </div>
+              </details>
+            </header>
+            <div class="product-card-metrics">
+              <div><span>Sale price</span><strong>₹{{ p.sale_price|floatformat:"2g" }}</strong></div>
+              <div><span>MRP</span><strong>₹{{ p.mrp|floatformat:"2g" }}</strong></div>
+              <div><span>Stock</span><strong>{% if p.track_stock %}{{ p.stock|floatformat:"-3" }} {{ p.unit }}{% else %}Not tracked{% endif %}</strong></div>
+            </div>
+            <div class="product-card-status">
+              {% if p.track_stock %}
+                {% if p.stock <= 0 %}<span class="product-status-badge is-out">Out of stock</span>
+                {% elif p.min_stock and p.stock <= p.min_stock %}<span class="product-status-badge is-low">Low stock</span>
+                {% else %}<span class="product-status-badge is-active">In stock</span>{% endif %}
+              {% else %}<span class="product-status-badge">Not tracked</span>{% endif %}
+              {% if p.is_active %}<span class="product-status-badge is-active">Active</span>{% else %}<span class="product-status-badge is-inactive">Inactive</span>{% endif %}
+            </div>
+            <details class="product-card-details">
+              <summary>Product details</summary>
+              <dl>
+                <div><dt>Category</dt><dd>{{ p.category.name|default:"—" }}</dd></div>
+                <div><dt>Brand</dt><dd>{{ p.brand.name|default:"—" }}</dd></div>
+                <div><dt>Barcode</dt><dd>{{ p.barcode|default:"—" }}</dd></div>
+                <div><dt>Cost price</dt><dd>₹{{ p.cost_price|floatformat:"2g" }}</dd></div>
+                <div><dt>Low stock level</dt><dd>{% if p.track_stock %}{{ p.min_stock }}{% else %}—{% endif %}</dd></div>
+                <div><dt>GST</dt><dd>{{ p.gst_rate|floatformat:"-2" }}%</dd></div>
+              </dl>
+            </details>
+          </article>
+        {% empty %}
+          <div class="product-cards-empty">{% if q or group or brand_filter or stock_filter or active_filter %}No products match these filters.{% else %}No products yet. Add the first product to your inventory.{% endif %}</div>
+        {% endfor %}
+      </div>
+
+      <footer class="product-pagination">
+        <span class="product-page-summary">
+          {% if total %}Showing {{ page.start_index }}–{{ page.end_index }} of {{ total }} products{% else %}No products to show{% endif %}
+          <span>· Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        </span>
+        <nav class="product-page-controls" aria-label="Product pages">
+          {% if page.has_previous %}
+            <a class="btn btn-outline-secondary" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.previous_page_number }}"><i class="bi bi-chevron-left me-1" aria-hidden="true"></i>Previous</a>
+          {% else %}
+            <span class="btn btn-outline-secondary disabled" aria-disabled="true"><i class="bi bi-chevron-left me-1" aria-hidden="true"></i>Previous</span>
+          {% endif %}
+          {% if page.has_next %}
+            <a class="btn btn-outline-secondary" href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ page.next_page_number }}">Next<i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></a>
+          {% else %}
+            <span class="btn btn-outline-secondary disabled" aria-disabled="true">Next<i class="bi bi-chevron-right ms-1" aria-hidden="true"></i></span>
+          {% endif %}
+        </nav>
+      </footer>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/inventory-responsive.js' %}?v=2"></script>
+<script>
+(() => {
+  document.querySelectorAll(".category-toggle").forEach((toggle) => {
+    toggle.addEventListener("click", () => {
+      const children = document.getElementById(toggle.getAttribute("aria-controls"));
+      if (!children) return;
+      const expanded = toggle.getAttribute("aria-expanded") === "true";
+      toggle.setAttribute("aria-expanded", String(!expanded));
+      if (expanded) {
+        children.classList.remove("is-expanded");
+        window.setTimeout(() => {
+          if (toggle.getAttribute("aria-expanded") === "false") children.hidden = true;
+        }, 220);
+      } else {
+        children.hidden = false;
+        children.offsetHeight;
+        window.requestAnimationFrame(() => children.classList.add("is-expanded"));
+      }
+    });
+  });
+
+  const productSplit = document.getElementById("productSplit");
+  const categoryPanel = document.getElementById("categoryPanel");
+  const categoryBackdrop = document.getElementById("categoryBackdrop");
+  const categoryPanelToggles = Array.from(document.querySelectorAll(".category-panel-toggle"));
+  const categoryPanelText = document.querySelector("#toggleCategories span");
+  const categoryPanelQuery = window.matchMedia("(max-width: 991.98px)");
+  const setCategoryPanelOpen = (open) => {
+    if (!productSplit || !categoryPanel) return;
+    const mobileDrawer = categoryPanelQuery.matches;
+    categoryPanel.hidden = !open;
+    categoryPanel.classList.toggle("is-mobile-open", mobileDrawer && open);
+    productSplit.classList.toggle("categories-collapsed", !open);
+    if (categoryBackdrop) categoryBackdrop.hidden = !(mobileDrawer && open);
+    categoryPanelToggles.forEach((toggle) => toggle.setAttribute("aria-expanded", String(open)));
+    if (categoryPanelText) categoryPanelText.textContent = open ? "Hide categories" : "Show categories";
+    document.body.classList.toggle("category-drawer-open", mobileDrawer && open);
+  };
+  if (productSplit && categoryPanel) {
+    setCategoryPanelOpen(!categoryPanelQuery.matches);
+    categoryPanelToggles.forEach((toggle) => {
+      toggle.addEventListener("click", () => setCategoryPanelOpen(categoryPanel.hidden));
+    });
+    document.getElementById("closeCategoryPanel")?.addEventListener("click", () => setCategoryPanelOpen(false));
+    categoryBackdrop?.addEventListener("click", () => setCategoryPanelOpen(false));
+    categoryPanelQuery.addEventListener("change", (event) => setCategoryPanelOpen(!event.matches));
+  }
+
+  const categorySearch = document.getElementById("categorySearch");
+  const clearCategorySearch = document.getElementById("clearCategorySearch");
+  const categoryNodes = Array.from(document.querySelectorAll("#categoryTree .category-node"));
+  const initialCategoryExpansion = new Map(
+    Array.from(document.querySelectorAll("#categoryTree .category-toggle")).map((toggle) => [
+      toggle.getAttribute("aria-controls"),
+      toggle.getAttribute("aria-expanded") === "true",
+    ]),
+  );
+  const updateCategorySearch = () => {
+    if (!categorySearch) return;
+    const query = categorySearch.value.trim().toLocaleLowerCase();
+    if (clearCategorySearch) clearCategorySearch.hidden = !query;
+
+    categoryNodes.forEach((node) => {
+      const row = Array.from(node.children).find((child) => child.classList.contains("category-row"));
+      const ownLink = row && row.querySelector(".category-link");
+      const ownName = ownLink ? ownLink.textContent.trim().toLocaleLowerCase() : "";
+      const links = Array.from(node.querySelectorAll(".category-link"));
+      const descendantMatch = links.some((link) =>
+        link !== ownLink && link.textContent.trim().toLocaleLowerCase().includes(query),
+      );
+      node.hidden = Boolean(query) && !ownName.includes(query) && !descendantMatch;
+
+      const children = Array.from(node.children).find((child) => child.classList.contains("category-children"));
+      const toggle = row && row.querySelector(".category-toggle");
+      if (!children || !toggle) return;
+      if (query && descendantMatch) {
+        children.hidden = false;
+        children.classList.add("is-expanded");
+        toggle.setAttribute("aria-expanded", "true");
+      } else if (!query) {
+        const expanded = initialCategoryExpansion.get(children.id) || false;
+        children.hidden = !expanded;
+        children.classList.toggle("is-expanded", expanded);
+        toggle.setAttribute("aria-expanded", String(expanded));
+      }
+    });
+  };
+  if (categorySearch) categorySearch.addEventListener("input", updateCategorySearch);
+  if (clearCategorySearch && categorySearch) {
+    clearCategorySearch.addEventListener("click", () => {
+      categorySearch.value = "";
+      updateCategorySearch();
+      categorySearch.focus();
+    });
+  }
+
+  const rows = Array.from(document.querySelectorAll("#productRows tbody tr[data-pk]"));
+  const cards = Array.from(document.querySelectorAll("#productCards .product-card[data-pk]"));
+  const selectionInputs = Array.from(document.querySelectorAll(".product-selection-checkbox"));
+  const selectAll = document.getElementById("selectAllProducts");
+  const selectAllMobile = document.getElementById("selectAllProductsMobile");
+  const selectAllInputs = [selectAll, selectAllMobile].filter(Boolean);
+  const selectedProductCount = document.getElementById("selectedProductCount");
+  const selectionActionHint = document.getElementById("selectionActionHint");
+  const clearProductSelection = document.getElementById("clearProductSelection");
+  const btnEdit = document.getElementById("btnEdit");
+  const btnDelete = document.getElementById("btnDelete");
+  const btnBulkDelete = document.getElementById("btnBulkDelete");
+  const btnBulkPurge = document.getElementById("btnBulkPurge");
+  const selectedRows = () => {
+    const ids = new Set(selectionInputs.filter((input) => input.checked).map((input) => input.value));
+    return rows.filter((row) => ids.has(row.dataset.pk));
+  };
+
+  const updateSelection = () => {
+    const selected = selectedRows();
+    const selectedSet = new Set(selected.map((row) => row.dataset.pk));
+    selectionInputs.forEach((input) => { input.checked = selectedSet.has(input.value); });
+    rows.forEach((row) => row.classList.toggle("selected", selected.includes(row)));
+    cards.forEach((card) => card.classList.toggle("selected", selectedSet.has(card.dataset.pk)));
+    if (selectedProductCount) {
+      selectedProductCount.textContent = `${selected.length} selected`;
+    }
+    if (clearProductSelection) clearProductSelection.hidden = selected.length === 0;
+    selectAllInputs.forEach((input) => {
+      input.checked = rows.length > 0 && selected.length === rows.length;
+      input.indeterminate = selected.length > 0 && selected.length < rows.length;
+    });
+    const canOpenOne = selected.length === 1 && Boolean(selected[0].dataset.edit);
+    if (btnEdit) btnEdit.disabled = !canOpenOne;
+    if (btnDelete) btnDelete.disabled = !canOpenOne;
+    if (btnBulkDelete) btnBulkDelete.disabled = selected.length < 2;
+    if (btnBulkPurge) btnBulkPurge.disabled = selected.length === 0;
+    if (selectionActionHint) {
+      selectionActionHint.textContent = selected.length > 1
+        ? "Bulk delete archives protected products; permanent purge also removes their linked history."
+        : selected.length === 1
+          ? "Edit or delete this product, or permanently purge it with its linked history."
+          : "Select products to delete or permanently purge them.";
+    }
+  };
+
+  rows.forEach((row) => {
+    row.addEventListener("click", (event) => {
+      if (event.target.closest("a, button, input, label, select")) return;
+      selectionInputs.forEach((input) => { input.checked = input.value === row.dataset.pk; });
+      updateSelection();
+    });
+    row.addEventListener("dblclick", (event) => {
+      if (event.target.closest("a, button, input, label, select")) return;
+      if (row.dataset.edit) window.location.href = row.dataset.edit;
+    });
+  });
+  cards.forEach((card) => {
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("a, button, input, summary, select")) return;
+      selectionInputs.forEach((input) => { input.checked = input.value === card.dataset.pk; });
+      updateSelection();
+    });
+  });
+  selectionInputs.forEach((input) => input.addEventListener("change", updateSelection));
+  document.querySelectorAll(".product-card-view-details").forEach((button) => {
+    button.addEventListener("click", () => {
+      const card = button.closest(".product-card");
+      const details = card && card.querySelector(".product-card-details");
+      if (details) {
+        details.open = true;
+        card.querySelector(".product-card-menu").open = false;
+        details.scrollIntoView({behavior: "smooth", block: "nearest"});
+      }
+    });
+  });
+
+  selectAllInputs.forEach((input) => {
+    input.addEventListener("change", () => {
+      selectionInputs.forEach((checkbox) => { checkbox.checked = input.checked; });
+      updateSelection();
+    });
+  });
+  if (clearProductSelection) {
+    clearProductSelection.addEventListener("click", () => {
+      selectionInputs.forEach((input) => { input.checked = false; });
+      updateSelection();
+    });
+  }
+  if (btnEdit) {
+    btnEdit.addEventListener("click", () => {
+      const selected = selectedRows();
+      if (selected.length === 1 && selected[0].dataset.edit) {
+        window.location.href = selected[0].dataset.edit;
+      }
+    });
+  }
+  if (btnDelete) {
+    btnDelete.addEventListener("click", () => {
+      const selected = selectedRows();
+      if (selected.length === 1 && selected[0].dataset.delete) {
+        window.location.href = selected[0].dataset.delete;
+      }
+    });
+  }
+  if (btnBulkDelete) {
+    btnBulkDelete.addEventListener("click", () => {
+      const selected = selectedRows();
+      const form = document.getElementById("bulkDeleteForm");
+      const inputs = document.getElementById("bulkDeleteInputs");
+      if (selected.length < 2 || !form || !inputs) return;
+      if (!window.confirm(
+        `Delete ${selected.length} selected products? Products with stock, transaction, or WooCommerce history will be archived instead.`
+      )) return;
+      inputs.replaceChildren();
+      selected.forEach((row) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "product_ids";
+        input.value = row.dataset.pk;
+        inputs.appendChild(input);
+      });
+      form.submit();
+    });
+  }
+  if (btnBulkPurge) {
+    btnBulkPurge.addEventListener("click", () => {
+      const selected = selectedRows();
+      const form = document.getElementById("bulkPurgeForm");
+      const inputs = document.getElementById("bulkPurgeInputs");
+      if (selected.length === 0 || !form || !inputs) return;
+      const confirmation = window.prompt(
+        `This permanently deletes ${selected.length} selected product(s) and their linked stock, POS, purchase, return, and website-order lines. Document totals remain unchanged, and WooCommerce listings remain unchanged without POS mappings. Type PURGE to continue.`
+      );
+      if (confirmation !== "PURGE") return;
+      inputs.replaceChildren();
+      selected.forEach((row) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "product_ids";
+        input.value = row.dataset.pk;
+        inputs.appendChild(input);
+      });
+      form.querySelector('[name="confirm_purge"]').value = "PURGE";
+      form.submit();
+    });
+  }
+  updateSelection();
+
+  const printProducts = () => window.print();
+  document.getElementById("printProducts")?.addEventListener("click", printProducts);
+  document.getElementById("saveProductsPdf")?.addEventListener("click", printProducts);
+  const productSort = document.getElementById("productSort");
+  document.getElementById("sortProducts")?.addEventListener("click", () => {
+    if (!productSort) return;
+    productSort.focus();
+    productSort.scrollIntoView({behavior: "smooth", block: "center"});
+  });
+  const productsPage = document.querySelector(".products-page");
+  window.addEventListener("beforeprint", () => {
+    if (productsPage) productsPage.classList.toggle("print-selected-only", selectedRows().length > 0);
+  });
+  window.addEventListener("afterprint", () => {
+    if (productsPage) productsPage.classList.remove("print-selected-only");
+  });
+})();
+</script>
+{% endblock %}

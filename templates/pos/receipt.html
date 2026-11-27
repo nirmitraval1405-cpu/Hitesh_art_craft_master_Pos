@@ -1,0 +1,102 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipt {{ sale.invoice_no }}</title>
+  <link href="{% static 'css/bill.css' %}" rel="stylesheet">
+  <style>
+    @page { size: {{ ps.receipt_width_mm }}mm auto; margin: 3mm; }
+    .r-sheet { width: {{ ps.receipt_inner_mm }}mm; }
+    body.receipt {
+      --receipt-font-scale: {{ ps.receipt_font_scale }};
+      --receipt-font-weight: {{ ps.receipt_font_weight }};
+      --receipt-text-stroke: {{ ps.receipt_text_stroke }}px;
+    }
+    {% if ps.font_css %}body.receipt { font-family: {{ ps.font_css|safe }}; }{% endif %}
+  </style>
+</head>
+<body class="receipt">
+<div class="no-print">
+  <button onclick="window.print()">Print</button>
+  <button onclick="window.close()">Close</button>
+</div>
+
+<div class="r-sheet">
+  {% if sale.status == 'voided' %}<div class="void-banner">VOIDED</div>{% endif %}
+
+  <div class="r-center">
+    <h1>{{ store.name|default:"Artyflakes" }}</h1>
+    {% if store.tagline %}<div>{{ store.tagline }}</div>{% endif %}
+    {% if store.address %}<div>{{ store.address|linebreaksbr }}</div>{% endif %}
+    {% if store.gstin %}<div>Tax/GST No.: {{ store.gstin }}</div>{% endif %}
+    {% if store.phone %}<div>Phone: {{ store.phone }}</div>{% endif %}
+    {% if store.email %}<div>Email: {{ store.email }}</div>{% endif %}
+    <div>www.Artyflakes.com</div>
+  </div>
+  <hr>
+
+  <div class="r-meta">
+    <div><strong>Receipt No.: {% if ps.r_short_no %}{{ short_no }}{% else %}{{ sale.invoice_no }}{% endif %}</strong></div>
+    <div>Date &amp; Time: {{ sale.created_at|date:"d.m.Y. H:i:s" }}</div>
+    <div>User: {{ cashier_name }}</div>
+  </div>
+  {% if ps.r_order_no and order_no %}<div class="r-row"><span>{{ L.order_no }}</span><span>{{ order_no }}</span></div>{% endif %}
+  {% if not walk_in %}
+    {% if ps.r_cust_name %}<div class="r-row"><span>{{ L.customer }}</span><span>{{ sale.customer.name }}</span></div>{% endif %}
+    {% if ps.r_cust_code and sale.customer.code %}<div class="r-row"><span>Code</span><span>{{ sale.customer.code }}</span></div>{% endif %}
+    {% if ps.r_cust_gstin and sale.customer.gstin %}<div class="r-row"><span>GSTIN</span><span>{{ sale.customer.gstin }}</span></div>{% endif %}
+    {% if ps.r_cust_address and sale.customer.address %}<div class="r-small">{{ sale.customer.address|linebreaksbr }}</div>{% endif %}
+  {% endif %}
+  <hr>
+
+  {% for it in items %}
+  <div class="r-name">{{ it.name }}</div>
+  <div class="r-line">
+    <span>{{ it.qty|floatformat:"-3" }}x ₹{{ it.base_rate|floatformat:ps.money_fmt }}{% if it.discount_label %} ({{ it.discount_label }}){% endif %}</span>
+    <strong>₹{{ it.total|floatformat:ps.money_fmt }}</strong>
+  </div>
+  {% endfor %}
+  <hr>
+
+  <div class="r-row"><span>Items count:</span><span>{{ total_items_count|floatformat:"-3" }}</span></div>
+  <div class="r-spacer"></div>
+  {% if sale.bill_discount > 0 %}
+  <div class="r-row"><span>Cart discount ({{ cart_discount_label }}):</span><span>-₹{{ sale.bill_discount|floatformat:ps.money_fmt }}</span></div>
+  {% endif %}
+  <div class="r-row"><span>Subtotal:</span><span>₹{{ receipt_subtotal|floatformat:ps.money_fmt }}</span></div>
+  {% if sale.tax_total > 0 %}
+  <div class="r-row r-small"><span>{{ tax_label }}:</span><span>₹{{ sale.tax_total|floatformat:ps.money_fmt }}</span></div>
+  {% endif %}
+  <div class="r-row r-total"><strong>TOTAL:</strong><strong>₹{{ sale.total|floatformat:ps.money_fmt }}</strong></div>
+  {% for p in pay_lines %}
+  <div class="r-row"><span>{{ p.label }}:{% if p.reference %} ({{ p.reference }}){% endif %}</span><span>₹{{ p.amount|floatformat:ps.money_fmt }}</span></div>
+  {% endfor %}
+  <div class="r-row"><span>Paid amount:</span><span>₹{{ paid_total|floatformat:ps.money_fmt }}</span></div>
+  <div class="r-row"><span>Change:</span><span>₹{{ sale.change_due|floatformat:ps.money_fmt }}</span></div>
+  {% if balance_due > 0 %}
+  <div class="r-row"><strong>Balance due:</strong><strong>₹{{ balance_due|floatformat:ps.money_fmt }}</strong></div>
+  {% endif %}
+
+  {% if sale.note %}<hr><div class="r-note">{{ L.note }}: {{ sale.note }}</div>{% endif %}
+  <hr>
+  <div class="r-center r-small">
+    {% if store.footer %}<div>{{ store.footer|linebreaksbr }}</div>{% endif %}
+    <div>Our Website</div>
+    <div>www.Artyflakes.com</div>
+    <div>Artyflakes Brand</div>
+    <div>Manage By Hitesh Sales</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var auto = {{ autoprint|yesno:"true,false" }};
+  if (!auto) return;
+  window.addEventListener("load", function () { window.print(); });
+  window.addEventListener("afterprint", function () { if (window.opener) window.close(); });
+})();
+</script>
+</body>
+</html>

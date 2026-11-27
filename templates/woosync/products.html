@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Website products · {{ store_name }}{% endblock %}
+{% block extra_css %}<link href="{% static 'css/inventory.css' %}" rel="stylesheet">{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h3>Products on the website</h3>
+    <p>Tick the products to sell online, then check the Preview. Nothing is sent until the sync is switched on.</p>
+  </div>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'woosync:home' %}">Back to Website sync</a>
+</div>
+
+<section class="grid-panel">
+  <form method="post" enctype="multipart/form-data" class="px-3 py-3 border-bottom d-flex gap-2 align-items-center flex-wrap">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="import_csv">
+    <label class="small mb-0" for="woo-csv">WooCommerce Products export CSV</label>
+    <input id="woo-csv" type="file" name="woo_csv" accept=".csv,text/csv" required class="form-control form-control-sm" style="max-width: 360px;">
+    <button class="btn btn-outline-primary btn-sm">Upload and match by SKU</button>
+    <span class="small text-muted">CSV is processed locally; no catalog API download.</span>
+  </form>
+
+  <form class="grid-search" method="get">
+    <select name="show" class="grid-field" onchange="this.form.submit()">
+      <option value="all" {% if show == 'all' %}selected{% endif %}>All products</option>
+      <option value="online" {% if show == 'online' %}selected{% endif %}>Sold online</option>
+      <option value="website" {% if show == 'website' %}selected{% endif %}>Website products</option>
+      <option value="pos-only" {% if show == 'pos-only' %}selected{% endif %}>POS only</option>
+      <option value="synced" {% if show == 'synced' %}selected{% endif %}>Synchronized</option>
+      <option value="pending" {% if show == 'pending' %}selected{% endif %}>Sync pending</option>
+      <option value="failed" {% if show == 'failed' %}selected{% endif %}>Sync failed</option>
+      <option value="review" {% if show == 'review' %}selected{% endif %}>Requires review</option>
+      <option value="low-stock" {% if show == 'low-stock' %}selected{% endif %}>Low stock</option>
+    </select>
+    <input type="text" name="q" value="{{ q }}" placeholder="Search by name or code" autocomplete="off">
+    <i class="bi bi-search"></i>
+    <span class="count">Products: <strong>{{ total }}</strong></span>
+  </form>
+
+  <form method="post" action="?{{ querystring }}">
+    {% csrf_token %}
+    <div class="px-3 py-2 border-bottom d-flex gap-2 flex-wrap">
+      <button class="btn btn-brand btn-sm" name="action" value="enable">Sell the ticked products online</button>
+      <button class="btn btn-outline-secondary btn-sm" name="action" value="disable">Stop selling the ticked</button>
+      <button class="btn btn-outline-primary btn-sm" name="action" value="sync">Sync stock for ticked products</button>
+      <button class="btn btn-outline-warning btn-sm" name="action" value="retry">Retry failed jobs</button>
+      <label class="small mb-0 d-flex align-items-center gap-1">Manual mapping for one selected product:
+        <select name="woo_type" class="form-select form-select-sm" style="width: 105px;">
+          <option value="simple">Simple</option><option value="variable">Variable</option>
+        </select>
+        <input name="woo_product_id" type="number" min="1" placeholder="WC product ID" class="form-control form-control-sm" style="width: 130px;">
+        <input name="woo_variation_id" type="number" min="1" placeholder="Variation ID" class="form-control form-control-sm" style="width: 130px;">
+        <button class="btn btn-outline-secondary btn-sm" name="action" value="manual_map">Save mapping</button>
+      </label>
+    </div>
+    <div class="grid-wrap">
+      <table class="grid">
+        <thead>
+          <tr><th><input type="checkbox" id="all"></th><th>Code</th><th>Product</th><th class="num">POS stock</th><th>On the website</th><th>Mapping</th><th>Sync</th><th>Online</th><th class="num">Last sent</th><th>Will send</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+          <tr class="{% if not r.p.is_active %}inactive{% endif %}">
+            <td><input type="checkbox" name="sel" value="{{ r.p.pk }}" class="pick"></td>
+            <td>{{ r.p.code|default:"" }}</td>
+            <td>{{ r.p.name }}{% if not r.p.is_active %} <span class="tag">Inactive</span>{% endif %}</td>
+            <td class="num">{{ r.stock }}</td>
+            <td style="white-space: normal;">{{ r.site }}</td>
+            <td><span class="st {% if r.mapping_flag == 'Matched' %}st-ok{% else %}st-low{% endif %}">{{ r.mapping_flag }}</span></td>
+            <td>{% if r.sync_status == 'synced' %}<span class="st st-ok">Synced</span>{% elif r.sync_status == 'failed' %}<span class="st st-out" title="{{ r.sync_error }}">Failed</span>{% elif r.sync_status == 'review' %}<span class="st st-low">Review</span>{% elif r.sync_status == 'not_connected' %}<span class="st st-na">Not matched</span>{% else %}<span class="st st-na">Pending</span>{% endif %}</td>
+            <td>{% if r.link and r.link.sell_online %}<span class="st st-ok">Online</span>{% else %}<span class="st st-na">No</span>{% endif %}</td>
+            <td class="num">{{ r.sent }}</td>
+            <td class="num">{{ r.next }}</td>
+            <td><button class="btn btn-sm btn-outline-primary" name="single" value="{{ r.p.pk }}" {% if not r.mapped %}disabled{% endif %}>Sync this item</button></td>
+          </tr>
+          {% empty %}<tr><td colspan="11" class="grid-empty">No products match.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+
+  {% if page.has_other_pages %}
+  <div class="pager">
+    {% if page.has_previous %}<a href="?{{ querystring }}&page={{ page.previous_page_number }}">&laquo; Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ querystring }}&page={{ page.next_page_number }}">Next &raquo;</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+
+{% if review_jobs %}
+<section class="grid-panel mt-3">
+  <div class="px-3 py-2 border-bottom fw-semibold">Products requiring review</div>
+  <div class="grid-wrap">
+    <table class="grid">
+      <thead><tr><th>WooCommerce product</th><th>Reason</th><th>Detected</th></tr></thead>
+      <tbody>{% for job in review_jobs %}
+        <tr><td>#{{ job.woo_product_id }}</td><td style="white-space: normal;">{{ job.last_error }}</td><td>{{ job.created_at|date:"d-m-Y H:i" }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if conflicts %}
+<section class="grid-panel mt-3">
+  <div class="px-3 py-2 border-bottom fw-semibold">Conflicting product edits</div>
+  <div class="grid-wrap">
+    <table class="grid">
+      <thead><tr><th>POS product</th><th>Field</th><th>POS value</th><th>WooCommerce value</th><th>Keep</th></tr></thead>
+      <tbody>{% for conflict in conflicts %}
+        <tr>
+          <td>{{ conflict.product.name }} ({{ conflict.product.code }})</td>
+          <td>{{ conflict.field_name }}</td>
+          <td style="white-space: normal;">{{ conflict.pos_value }}</td>
+          <td style="white-space: normal;">{{ conflict.woo_value }}</td>
+          <td class="d-flex gap-1">
+            <form method="post" action="{% url 'woosync:resolve_conflict' conflict.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" name="resolution" value="pos">Keep POS</button></form>
+            <form method="post" action="{% url 'woosync:resolve_conflict' conflict.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary" name="resolution" value="woocommerce">Keep Woo</button></form>
+          </td>
+        </tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.getElementById("all").addEventListener("change", function (e) {
+    document.querySelectorAll(".pick:not(:disabled)").forEach((b) => (b.checked = e.target.checked));
+  });
+</script>
+{% endblock %}

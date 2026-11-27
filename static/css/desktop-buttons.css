@@ -1,0 +1,232 @@
+@media (min-width: 1200px) {
+    .btn:not(.btn-link) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .38rem;
+        min-height: 38px;
+        padding: .45rem .85rem;
+        border-radius: 7px;
+        font-size: .84rem;
+        font-weight: 600;
+        line-height: 1.2;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    .btn:not(.btn-link) > .bi {
+        flex: 0 0 auto;
+        margin: 0 !important;
+        font-size: .95em;
+        line-height: 1;
+    }
+
+    .btn.btn-sm:not(.btn-link) {
+        min-height: 32px;
+        padding: .32rem .65rem;
+        border-radius: 6px;
+        font-size: .78rem;
+    }
+
+    .btn.btn-lg:not(.btn-link) {
+        min-height: 44px;
+        padding: .55rem 1rem;
+        border-radius: 8px;
+        font-size: .94rem;
+    }
+
+    .toolbar,
+    .purchase-toolbar,
+    .inventory-filter-actions,
+    .product-filter-actions,
+    .product-page-controls,
+    .inventory-pagination > div,
+    .dialog-actions,
+    .dlg-actions {
+        align-items: center;
+    }
+
+    .toolbar > .tb {
+        min-height: 62px;
+        padding: .55rem .7rem;
+        border-radius: 7px;
+        line-height: 1.2;
+        transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .toolbar > .tb > i {
+        font-size: 1.2rem;
+    }
+
+    .purchase-toolbar > .tb,
+    .inventory-action,
+    .products-action,
+    .stock-quick-edit,
+    .rp-btn,
+    .pos-pill,
+    .scan-btn,
+    .purchase-row .remove-btn,
+    .purchase-form .btn-ghost,
+    .dialog-actions button,
+    .barcode-scan-wrap button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .38rem;
+        min-height: 38px;
+        padding: .45rem .75rem;
+        border-radius: 7px;
+        font-size: .82rem;
+        font-weight: 600;
+        line-height: 1.2;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    .inventory-action > .bi,
+    .products-action > .bi,
+    .stock-quick-edit > .bi,
+    .rp-btn > .bi,
+    .pos-pill > .bi,
+    .scan-btn > .bi,
+    .dialog-actions button > .bi {
+        flex: 0 0 auto;
+        font-size: .95em;
+        line-height: 1;
+    }
+
+    .stock-quick-edit {
+        min-width: 0;
+    }
+
+    .inventory-filter-actions .btn,
+    .product-filter-actions .btn,
+    .product-page-controls .btn,
+    .inventory-pagination .btn {
+        min-height: 38px;
+    }
+
+    .product-row-action {
+        display: inline-grid;
+        width: 32px;
+        height: 32px;
+        place-items: center;
+        margin: 0 .08rem;
+        border-radius: 6px;
+        font-size: .9rem;
+        line-height: 1;
+        vertical-align: middle;
+    }
+
+    .category-search button:not([hidden]) {
+        display: inline-grid;
+        flex: 0 0 30px;
+        width: 30px;
+        height: 30px;
+        place-items: center;
+        border-radius: 6px;
+    }
+
+    .catalog-category-toggle {
+        width: 30px;
+        height: 30px;
+        flex-basis: 30px;
+        border-radius: 6px;
+    }
+
+    .category-toggle {
+        border-radius: 6px;
+    }
+
+    .icon-btn {
+        width: 40px;
+        height: 40px;
+        flex-basis: 40px;
+        border-radius: 7px;
+    }
+
+    .profile-btn {
+        min-height: 40px;
+        padding: .2rem .4rem;
+        border-radius: 7px;
+        transition: background-color 140ms ease;
+    }
+
+    .profile-btn:hover {
+        background: var(--cream);
+    }
+
+    .qty-box button {
+        display: inline-grid;
+        width: 32px;
+        height: 34px;
+        min-height: 34px;
+        place-items: center;
+        padding: 0;
+        line-height: 1;
+    }
+
+    .row-del,
+    .meta-clear:not([hidden]),
+    .sp-head button,
+    .sp-foot button {
+        display: inline-grid;
+        width: 34px;
+        height: 34px;
+        min-height: 34px;
+        place-items: center;
+        padding: 0;
+        border-radius: 6px;
+        line-height: 1;
+    }
+
+    .key {
+        min-height: 64px;
+        padding: .55rem;
+        border-radius: 8px;
+        line-height: 1.2;
+    }
+
+    .key i {
+        font-size: 1.5rem;
+    }
+
+    .ds-tile {
+        border-radius: 8px;
+        transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .login-submit {
+        min-height: 46px;
+        border-radius: 8px;
+        transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .login-submit:hover:not(:disabled) {
+        box-shadow: none;
+        transform: none;
+    }
+
+    .btn:not(.btn-link):focus-visible,
+    .inventory-action:focus-visible,
+    .products-action:focus-visible,
+    .stock-quick-edit:focus-visible,
+    .rp-btn:focus-visible,
+    .pos-pill:focus-visible,
+    .scan-btn:focus-visible,
+    .product-row-action:focus-visible,
+    .purchase-row .remove-btn:focus-visible,
+    .purchase-form .btn-ghost:focus-visible,
+    .toolbar > .tb:focus-visible {
+        outline: 2px solid var(--secondary);
+        outline-offset: 2px;
+    }
+
+    .btn:disabled,
+    .inventory-action:disabled,
+    .products-action:disabled,
+    .stock-quick-edit:disabled,
+    .rp-btn:disabled {
+        cursor: not-allowed;
+    }
+}
